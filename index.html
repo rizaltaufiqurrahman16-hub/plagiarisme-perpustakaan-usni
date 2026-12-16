@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Layanan Pengecekan Plagiarisme (Turnitin) — BPPP USNI</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <!-- TOP INFO BAR INSTITUSIONAL USNI -->
+  <div class="top-info-bar">
+    <div class="container top-info-inner">
+      <div class="top-contacts">
+        <span>✉ perpustakaan@usni.ac.id</span>
+        <span>📱 0819-3413-5086</span>
+        <span>☎ (021) 739 8393</span>
+      </div>
+      <div class="top-right-meta">
+        <span class="top-org-label">Universitas Satya Negara Indonesia • BPPP USNI</span>
+        <button type="button" id="btnOpenDbModal" class="db-status-pill db-local" title="Atur koneksi Supabase">
+          <span class="status-dot"></span>
+          <span id="dbStatusText">Mode Lokal (Demo)</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HEADER UTAMA -->
+  <header class="site-header">
+    <div class="container">
+      <div class="header-pill">
+        <div class="brand-wrap">
+          <div class="brand-logo" aria-hidden="true">USNI</div>
+          <div>
+            <div class="brand-title-row">
+              <h1>Biro Pusat Pengetahuan &amp; Perpustakaan (BPPP)</h1>
+              <span class="sk-badge">SK Rektor No. 044/SK/R-USNI/VIII/2026</span>
+            </div>
+            <p class="brand-sub">
+              Layanan Pengecekan Plagiarisme (Turnitin) — Universitas Satya Negara Indonesia
+            </p>
+          </div>
+        </div>
+
+        <div class="role-switcher" role="tablist" aria-label="Pilih Portal">
+          <button type="button" id="btnRoleMahasiswa" class="role-btn active">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+            <span>Portal Mahasiswa</span>
+          </button>
+          <button type="button" id="btnRolePustakawan" class="role-btn">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/></svg>
+            <span>Dashboard Pustakawan</span>
+            <span id="headerPendingBadge" class="pending-badge hidden">0</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- KONTEN UTAMA -->
+  <main class="container main-content">
+    <!-- =====================================================================
+         VIEW 1A: LOGIN / REGISTRASI AKUN MAHASISWA
+         ===================================================================== -->
+    <section id="viewStudentAuth" class="student-auth-grid">
+      <!-- Panel Kiri: Informasi Layanan + Ilustrasi Sosok Mahasiswa USNI -->
+      <div class="hero-info-card">
+        <svg class="hero-wave" viewBox="0 0 200 200" fill="currentColor" aria-hidden="true">
+          <path d="M40,160 C20,110 70,70 110,95 C85,105 70,130 90,155 C110,130 140,115 170,135 C140,165 80,185 40,160 Z" />
+          <path d="M20,120 C10,70 60,30 100,55 C75,65 60,90 80,115 C100,90 130,75 160,95 C130,125 60,145 20,120 Z" />
+        </svg>
+
+        <div class="hero-top-grid">
+          <div class="hero-copy">
+            <span class="hero-chip">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+              Portal Mandiri Verifikasi Plagiarisme USNI
+            </span>
+            <h2>
+              UPGRADE YOUR MIND,<br />
+              <span class="text-gold">CEK ORISINALITAS KARYA ILMIAH</span>
+            </h2>
+            <p>
+              Masuk menggunakan akun mahasiswa untuk mengajukan uji Turnitin Proposal, Skripsi (S1), atau Tesis (S2), memantau progres pemeriksaan pribadi, dan mengunduh Surat Pernyataan Bebas Plagiarisme.
+            </p>
+          </div>
+
+          <div class="hero-illustration-wrap" aria-hidden="true">
+            <div class="student-frame">
+              <div class="frame-tag">USNI • BPPP</div>
+              <div class="frame-pulse"></div>
+              <svg viewBox="0 0 220 240" class="student-svg" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="110" cy="118" r="78" fill="#3B5BFF" fill-opacity="0.35" />
+                <path d="M73 128 C68 158 66 190 68 232" stroke="#060957" stroke-width="10" stroke-linecap="round" />
+                <path d="M52 238 C54 176 74 146 110 146 C146 146 166 176 168 238 Z" fill="#0A1278" />
+                <path d="M94 146 L110 184 L126 146 Z" fill="#FFFFFF" />
+                <path d="M107 154 L113 154 L115 178 L110 184 L105 178 Z" fill="#FBBF24" />
+                <path d="M92 146 L104 184 L85 174 Z" fill="#1728C4" />
+                <path d="M128 146 L116 184 L135 174 Z" fill="#1728C4" />
+                <rect x="101" y="122" width="18" height="26" rx="8" fill="#F4C29F" />
+                <path d="M84 86 C84 66 136 66 136 86 C136 112 125 127 110 127 C95 127 84 112 84 86 Z" fill="#F8CCA9" />
+                <path d="M82 86 C80 58 98 48 114 50 C131 51 141 64 138 86 C134 72 124 68 110 68 C96 68 87 74 82 86 Z" fill="#1E293B" />
+                <rect x="90" y="85" width="16" height="11" rx="3" stroke="#0F172A" stroke-width="2.2" fill="#FFFFFF" fill-opacity="0.25" />
+                <rect x="114" y="85" width="16" height="11" rx="3" stroke="#0F172A" stroke-width="2.2" fill="#FFFFFF" fill-opacity="0.25" />
+                <line x1="106" y1="90" x2="114" y2="90" stroke="#0F172A" stroke-width="2.2" />
+                <circle cx="98" cy="90.5" r="1.8" fill="#0F172A" />
+                <circle cx="122" cy="90.5" r="1.8" fill="#0F172A" />
+                <path d="M103 108 Q110 114 117 108" stroke="#9A3412" stroke-width="2.2" stroke-linecap="round" />
+                <rect x="68" y="168" width="84" height="54" rx="7" fill="#E2E8F0" stroke="#94A3B8" stroke-width="2" />
+                <circle cx="110" cy="195" r="7" fill="#1525D6" />
+                <path d="M107 195 L109.5 197.5 L114 192.5" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                <rect x="57" y="182" width="14" height="24" rx="7" fill="#F8CCA9" />
+                <rect x="149" y="182" width="14" height="24" rx="7" fill="#F8CCA9" />
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-rules-grid">
+          <div class="rule-tile">
+            <div class="rule-cat text-gold">Proposal</div>
+            <div class="rule-val">Otomatis Lulus</div>
+            <div class="rule-note">Acuan penulisan</div>
+          </div>
+          <div class="rule-tile">
+            <div class="rule-cat">Skripsi (S1)</div>
+            <div class="rule-val">Maksimal 30%</div>
+            <div class="rule-note">SK Rektor 044/2026</div>
+          </div>
+          <div class="rule-tile">
+            <div class="rule-cat text-sky">Tesis (S2)</div>
+            <div class="rule-val">Maksimal 20%</div>
+            <div class="rule-note">SK Rektor 044/2026</div>
+          </div>
+        </div>
+
+        <div class="hero-footer-bar">
+          <span>Target Penyelesaian SLA: ≤ 1 Hari Kerja</span>
+          <span>WA Layanan: 0819-3413-5086</span>
+        </div>
+      </div>
+
+      <!-- Panel Kanan: Form Login / Daftar Akun Mahasiswa -->
+      <div class="card auth-card">
+        <div class="pill-switch">
+          <button type="button" id="btnAuthTabLogin" class="pill-switch-btn active">Masuk Akun</button>
+          <button type="button" id="btnAuthTabRegister" class="pill-switch-btn">Daftar Akun Baru</button>
+        </div>
+
+        <div id="studentAuthError" class="alert alert-error hidden"></div>
+
+        <!-- Form Login Mahasiswa -->
+        <form id="studentLoginForm" class="form-stack">
+          <div>
+            <h3 class="card-heading">Selamat Datang Mahasiswa</h3>
+            <p class="muted-text">Masuk menggunakan NIM agar progres dan hasil hanya tampil di akun Anda.</p>
+          </div>
+
+          <div class="field">
+            <label for="loginNim">NIM Mahasiswa</label>
+            <input type="text" id="loginNim" placeholder="Contoh: 220200011" autocomplete="username" />
+          </div>
+
+          <div class="field">
+            <label for="loginPassword">Password</label>
+            <input type="password" id="loginPassword" placeholder="Masukkan password akun" autocomplete="current-password" />
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-pill btn-full">
+            Masuk ke Dashboard Mahasiswa →
+          </button>
+
+          <div class="demo-box">
+            <strong>Akun Demo Uji Coba:</strong> NIM <code>220200011</code> (S1) atau <code>241100033</code> (S2) • Password: <code>123</code>
+          </div>
+        </form>
+
+        <!-- Form Registrasi Mahasiswa -->
+        <form id="studentRegisterForm" class="form-stack hidden">
+          <div>
+            <h3 class="card-heading">Registrasi Akun Mahasiswa</h3>
+            <p class="muted-text">Buat akun pribadi untuk pengajuan cek Turnitin.</p>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="regNama">Nama Lengkap *</label>
+              <input type="text" id="regNama" placeholder="Nama sesuai KTM" />
+            </div>
+            <div class="field">
+              <label for="regNim">NIM *</label>
+              <input type="text" id="regNim" placeholder="Nomor Induk Mahasiswa" />
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="regEmail">Email Aktif *</label>
+              <input type="email" id="regEmail" placeholder="email@gmail.com" />
+            </div>
+            <div class="field">
+              <label for="regNoHp">No. WhatsApp</label>
+              <input type="tel" id="regNoHp" placeholder="0812..." />
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="regJenjang">Jenjang</label>
+              <select id="regJenjang">
+                <option value="S1">S1 (Sarjana)</option>
+                <option value="S2">S2 (Magister)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="regKampus">Kampus</label>
+              <select id="regKampus">
+                <option value="Kampus A">Kampus A (Pondok Indah)</option>
+                <option value="Kampus B">Kampus B (Bekasi)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="regFakultas">Fakultas</label>
+              <select id="regFakultas"></select>
+            </div>
+            <div class="field">
+              <label for="regProdi">Program Studi</label>
+              <select id="regProdi"></select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="regPassword">Buat Password *</label>
+            <input type="password" id="regPassword" placeholder="Minimal 3 karakter" />
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-pill btn-full">
+            Daftar &amp; Masuk Sekarang →
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         VIEW 1B: DASHBOARD AKUN MAHASISWA
+         ===================================================================== -->
+    <section id="viewStudentDashboard" class="section-stack hidden">
+      <!-- Banner Profil Mahasiswa -->
+      <div class="profile-banner">
+        <div class="profile-left">
+          <div id="studentAvatar" class="profile-avatar">HS</div>
+          <div>
+            <div class="profile-name-row">
+              <h2 id="studentProfileName">-</h2>
+              <span id="studentProfileNim" class="nim-badge">NIM: -</span>
+            </div>
+            <p id="studentProfileMeta" class="profile-meta">-</p>
+          </div>
+        </div>
+        <button type="button" id="btnStudentLogout" class="btn btn-white btn-pill">
+          Keluar Akun
+        </button>
+      </div>
+
+      <!-- Peringatan Wajib Survei -->
+      <div id="studentSurveyAlert" class="survey-alert hidden">
+        <div class="survey-alert-text">
+          <span class="star-icon">★</span>
+          <div>
+            <strong>Perhatian Wajib Survei:</strong> Anda memiliki
+            <strong id="pendingSurveyCountText">0 hasil pengecekan selesai</strong>. Harap isi survei kepuasan layanan terlebih dahulu untuk membuka tombol unduh hasil Turnitin &amp; Surat Bebas Plagiarisme.
+          </div>
+        </div>
+        <button type="button" id="btnGoSurveyTab" class="btn btn-amber">
+          Isi Survei Sekarang →
+        </button>
+      </div>
+
+      <!-- Sub-tab Mahasiswa -->
+      <div class="subtab-bar">
+        <button type="button" id="btnSubTabAjukan" class="subtab-btn active">
+          Ajukan Cek Plagiarisme
+        </button>
+        <button type="button" id="btnSubTabProgres" class="subtab-btn">
+          Progres Saya &amp; Survei (<span id="mySubmissionsCount">0</span>)
+        </button>
+      </div>
+
+      <!-- SUB-TAB 1: FORM PENGAJUAN 3 LANGKAH -->
+      <form id="studentSubmitForm" class="section-stack">
+        <div id="studentFormBanner" class="alert hidden"></div>
+
+        <!-- Langkah 1 -->
+        <div class="step-card">
+          <div class="step-card-header">
+            <span class="step-num">1</span>
+            <div>
+              <h3>Langkah 1 — Identitas Mahasiswa &amp; Kontak Penerima Hasil</h3>
+              <p>Pastikan email aktif karena hasil PDF Turnitin akan dikirimkan langsung ke alamat ini.</p>
+            </div>
+          </div>
+          <div class="step-card-body grid-2">
+            <div class="field">
+              <label for="sfNama">Nama Lengkap Mahasiswa <span class="req">*</span></label>
+              <input type="text" id="sfNama" required />
+            </div>
+            <div class="field">
+              <label for="sfNim">NIM <span class="req">*</span></label>
+              <input type="text" id="sfNim" placeholder="Masukkan NIM mahasiswa" required />
+            </div>
+            <div class="field">
+              <label for="sfEmail">Email Aktif (Penerima Hasil Turnitin) <span class="req">*</span></label>
+              <input type="email" id="sfEmail" required />
+            </div>
+            <div class="field">
+              <label for="sfNoHp">Nomor WhatsApp / HP Aktif <span class="req">*</span></label>
+              <input type="tel" id="sfNoHp" required />
+            </div>
+          </div>
+        </div>
+
+        <!-- Langkah 2 -->
+        <div class="step-card">
+          <div class="step-card-header">
+            <span class="step-num step-num-accent">2</span>
+            <div>
+              <h3>Langkah 2 — Pilih Kategori Naskah &amp; Data Akademik</h3>
+              <p>Pilih kategori sesuai kebutuhan agar perhitungan batas kelulusan SK Rektor 044/2026 tepat.</p>
+            </div>
+          </div>
+          <div class="step-card-body form-stack">
+            <div class="karya-grid" id="karyaSelector">
+              <button type="button" class="karya-card active" data-karya="Proposal Skripsi">
+                <div class="karya-top">
+                  <strong>Proposal Skripsi / Tesis</strong>
+                  <span class="karya-pill pill-navy">Otomatis Lulus</span>
+                </div>
+                <p>Berapapun persentasenya langsung lulus sebagai acuan penulisan.</p>
+              </button>
+              <button type="button" class="karya-card" data-karya="Skripsi">
+                <div class="karya-top">
+                  <strong>Skripsi (Program S1)</strong>
+                  <span class="karya-pill pill-blue">Maks ≤ 30%</span>
+                </div>
+                <p>Batas maksimal Similarity &amp; Indikasi AI paling tinggi 30%.</p>
+              </button>
+              <button type="button" class="karya-card" data-karya="Tesis">
+                <div class="karya-top">
+                  <strong>Tesis (Program S2)</strong>
+                  <span class="karya-pill pill-amber">Maks ≤ 20%</span>
+                </div>
+                <p>Batas maksimal Similarity &amp; Indikasi AI paling tinggi 20%.</p>
+              </button>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="sfFakultas">Fakultas <span class="req">*</span></label>
+                <select id="sfFakultas"></select>
+              </div>
+              <div class="field">
+                <label for="sfProdi">Program Studi <span class="req">*</span></label>
+                <select id="sfProdi"></select>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="sfJudul">Judul Lengkap Karya Ilmiah <span class="req">*</span></label>
+              <textarea id="sfJudul" rows="2" placeholder="Tuliskan judul lengkap sesuai lembar persetujuan..."></textarea>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="sfDosen1">Dosen Pembimbing 1 <span class="req">*</span></label>
+                <input type="text" id="sfDosen1" placeholder="Nama lengkap & gelar Pembimbing 1" />
+              </div>
+              <div class="field">
+                <label for="sfDosen2">Dosen Pembimbing 2 (Opsional)</label>
+                <input type="text" id="sfDosen2" placeholder="Nama lengkap & gelar Pembimbing 2" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Langkah 3 -->
+        <div class="step-card">
+          <div class="step-card-header">
+            <span class="step-num">3</span>
+            <div>
+              <h3>Langkah 3 — Unggah Naskah Format Word (.doc / .docx) &amp; Bukti ACC</h3>
+              <p>Sistem menolak file PDF untuk naskah utama agar pustakawan dapat memproses Turnitin dengan akurat.</p>
+            </div>
+          </div>
+          <div class="step-card-body grid-2">
+            <label class="upload-zone upload-zone-primary">
+              <input type="file" id="sfWordFile" accept=".doc,.docx" class="hidden" />
+              <div class="upload-icon">📄</div>
+              <div class="upload-title">File Naskah Word (.doc / .docx) *</div>
+              <div class="upload-hint">Klik untuk memilih file Microsoft Word</div>
+              <div id="sfWordFileBadge" class="file-chip chip-green hidden"></div>
+            </label>
+
+            <label class="upload-zone">
+              <input type="file" id="sfAccFile" accept=".pdf,.jpg,.jpeg,.png" class="hidden" />
+              <div class="upload-icon">📎</div>
+              <div class="upload-title">Bukti ACC Dosen Pembimbing (Opsional)</div>
+              <div class="upload-hint">Unggah gambar / PDF lembar ACC</div>
+              <div id="sfAccFileBadge" class="file-chip chip-blue hidden"></div>
+            </label>
+          </div>
+        </div>
+
+        <button type="submit" id="btnSubmitSubmission" class="btn btn-primary btn-pill btn-lg btn-full">
+          Kirim Pengajuan Pengecekan Plagiarisme Sekarang
+        </button>
+      </form>
+
+      <!-- SUB-TAB 2: PROGRES PRIBADI & SURVEI -->
+      <div id="studentProgressContainer" class="section-stack hidden"></div>
+    </section>
+
+    <!-- =====================================================================
+         VIEW 2A: LOGIN DASHBOARD PUSTAKAWAN / KEPALA BIRO BPPP
+         ===================================================================== -->
+    <section id="viewStaffAuth" class="staff-login-wrap hidden">
+      <div class="card staff-login-card">
+        <div class="staff-login-header">
+          <div class="staff-login-icon">✓</div>
+          <div>
+            <h2>Login Dashboard BPPP USNI</h2>
+            <p>Akses Staf Pustakawan &amp; Kepala Biro BPPP USNI</p>
+          </div>
+        </div>
+
+        <form id="staffLoginForm" class="staff-login-body form-stack">
+          <div id="staffAuthError" class="alert alert-error hidden"></div>
+
+          <div class="field">
+            <label for="staffUsername">Username</label>
+            <input type="text" id="staffUsername" placeholder="Masukkan username (admin atau kabiro)" autocomplete="username" />
+          </div>
+
+          <div class="field">
+            <label for="staffPassword">Password</label>
+            <input type="password" id="staffPassword" placeholder="Masukkan password" autocomplete="current-password" />
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-pill btn-full">
+            Masuk ke Dashboard →
+          </button>
+
+          <div class="demo-box">
+            <div>• <strong>Akun Staf Pustakawan:</strong> username <code>admin</code> • password <code>admin</code></div>
+            <div>• <strong>Akun Kepala Biro BPPP (ACC Hasil):</strong> username <code>kabiro</code> • password <code>kabiro</code></div>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         VIEW 2B: DASHBOARD PUSTAKAWAN / KEPALA BIRO BPPP USNI
+         ===================================================================== -->
+    <section id="viewStaffDashboard" class="section-stack hidden">
+      <!-- Hero Banner Berwarna -->
+      <div class="staff-hero-banner">
+        <div class="staff-hero-left">
+          <div class="staff-hero-title-row">
+            <h2 id="staffHeroTitle">Dashboard Pustakawan 📚</h2>
+            <span id="staffRoleBadge" class="staff-role-pill">Staf Layanan Teknis &amp; Verifikasi Turnitin</span>
+          </div>
+          <p>
+            Kelola antrean Proposal, Skripsi S1, Tesis S2, input hasil pengecekan Turnitin, kirim email resmi, dan unduh rekap laporan SLA.
+          </p>
+        </div>
+
+        <div class="staff-hero-actions">
+          <span class="clock-pill">
+            <span class="clock-dot"></span>
+            <span id="liveClockWib">--:-- WIB</span>
+          </span>
+
+          <select id="activePustakawanSelect" class="pill-select" title="Pustakawan Bertugas"></select>
+
+          <button type="button" id="btnRefreshData" class="btn btn-white-outline btn-pill" title="Muat ulang data">
+            ↻ Muat Ulang
+          </button>
+
+          <button type="button" id="btnStaffLogout" class="btn btn-danger btn-pill">
+            Keluar
+          </button>
+        </div>
+      </div>
+
+      <!-- 5 Kartu KPI Berwarna -->
+      <div class="kpi-grid">
+        <div class="kpi-card kpi-blue">
+          <div class="kpi-icon-box">📄</div>
+          <div class="kpi-info">
+            <div id="kpiTotal" class="kpi-val">0</div>
+            <div class="kpi-label">TOTAL NASKAH</div>
+            <div id="kpiTotalSub" class="kpi-sub">0 Prop • 0 S1 • 0 S2</div>
+          </div>
+          <span class="kpi-bar"></span>
+        </div>
+
+        <div class="kpi-card kpi-orange">
+          <div class="kpi-icon-box">⏱</div>
+          <div class="kpi-info">
+            <div id="kpiPending" class="kpi-val">0</div>
+            <div class="kpi-label">MENUNGGU PROSES</div>
+            <div class="kpi-sub">Terkirim / Diperiksa</div>
+          </div>
+          <span class="kpi-bar"></span>
+        </div>
+
+        <div class="kpi-card kpi-green">
+          <div class="kpi-icon-box">✓</div>
+          <div class="kpi-info">
+            <div id="kpiSla" class="kpi-val">100.0%</div>
+            <div class="kpi-label">CAPAIAN SLA</div>
+            <div class="kpi-sub">Target ≤ 1 Hari Kerja</div>
+          </div>
+          <span class="kpi-bar"></span>
+        </div>
+
+        <div class="kpi-card kpi-rose">
+          <div class="kpi-icon-box">📋</div>
+          <div class="kpi-info">
+            <div id="kpiAvgDur" class="kpi-val">-</div>
+            <div class="kpi-label">RATA-RATA DURASI</div>
+            <div class="kpi-sub">Waktu Penanganan</div>
+          </div>
+          <span class="kpi-bar"></span>
+        </div>
+
+        <div class="kpi-card kpi-amber">
+          <div class="kpi-icon-box">★</div>
+          <div class="kpi-info">
+            <div id="kpiRating" class="kpi-val">5.0</div>
+            <div class="kpi-label">RATA-RATA RATING</div>
+            <div id="kpiRatingSub" class="kpi-sub">0 responden</div>
+          </div>
+          <span class="kpi-bar"></span>
+        </div>
+      </div>
+
+      <!-- Navigasi 4 Tab Dashboard Pustakawan -->
+      <div class="subtab-bar" id="adminTabBar">
+        <button type="button" class="subtab-btn active" data-admintab="proposal">
+          Antrean Proposal (<span id="countTabProposal">0</span>)
+          <span class="mini-pill-amber">Otomatis Lulus</span>
+        </button>
+        <button type="button" class="subtab-btn" data-admintab="skripsi">
+          Antrean Skripsi S1 (<span id="countTabSkripsi">0</span>) • Maks 30%
+        </button>
+        <button type="button" class="subtab-btn" data-admintab="tesis">
+          Antrean Tesis S2 (<span id="countTabTesis">0</span>) • Maks 20%
+        </button>
+        <button type="button" class="subtab-btn subtab-accent" data-admintab="laporan">
+          Rekap &amp; Unduh Laporan SLA
+        </button>
+      </div>
+
+      <!-- PANEL ANTREAN (PROPOSAL / SKRIPSI / TESIS) -->
+      <div id="adminQueuePanel" class="table-card">
+        <div class="table-card-header">
+          <div>
+            <h3 id="queueHeaderTitle">Daftar Pengajuan Proposal Skripsi / Tesis</h3>
+            <p>Pilih nama pustakawan pemeriksa pada setiap naskah, unduh file Word, input hasil Turnitin, lalu kirim email.</p>
+          </div>
+          <div class="queue-filters">
+            <select id="filterPemeriksa" class="pill-select"></select>
+            <input type="text" id="queueSearch" class="pill-search" placeholder="Cari nama, NIM, atau judul..." />
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Tiket &amp; Waktu</th>
+                <th>Mahasiswa</th>
+                <th>Judul, File Word &amp; Bukti ACC</th>
+                <th>Pustakawan Pemeriksa</th>
+                <th>Hasil Turnitin</th>
+                <th>Durasi &amp; SLA</th>
+                <th class="text-right">Aksi Pustakawan</th>
+                <th>ACC Kabiro BPPP</th>
+              </tr>
+            </thead>
+            <tbody id="adminQueueTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- PANEL REKAP & UNDUH LAPORAN SLA -->
+      <div id="adminReportPanel" class="section-stack hidden">
+        <div class="card report-toolbar">
+          <div class="report-controls">
+            <div>
+              <div class="micro-label">Mode Laporan</div>
+              <div class="segmented-control">
+                <button type="button" id="btnReportDaily" class="seg-btn active">Laporan Harian</button>
+                <button type="button" id="btnReportAll" class="seg-btn">Semua Periode</button>
+              </div>
+            </div>
+            <div id="reportDateWrap">
+              <div class="micro-label">Pilih Tanggal Laporan</div>
+              <input type="date" id="reportDateInput" class="input-compact" />
+            </div>
+          </div>
+
+          <div class="report-export-btns">
+            <button type="button" id="btnExportProposal" class="btn btn-blue">Unduh Rekap Proposal (.xls)</button>
+            <button type="button" id="btnExportSkripsi" class="btn btn-emerald">Unduh Rekap Skripsi S1 (.xls)</button>
+            <button type="button" id="btnExportTesis" class="btn btn-purple">Unduh Rekap Tesis S2 (.xls)</button>
+            <button type="button" id="btnExportSlaDoc" class="btn btn-dark">Unduh Laporan Lengkap SLA Landscape (.doc)</button>
+          </div>
+        </div>
+
+        <div id="reportMetricsGrid" class="report-cards-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- =======================================================================
+       MODAL 1: INPUT HASIL PEMERIKSAAN TURNITIN & UNGGAH PDF
+       ======================================================================= -->
+  <div id="verifyModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-header modal-header-navy">
+        <div>
+          <h3>Input Hasil Pengecekan Turnitin</h3>
+          <p id="verifyModalMeta">-</p>
+        </div>
+        <button type="button" id="btnCloseVerifyModal" class="modal-close" aria-label="Tutup">×</button>
+      </div>
+
+      <form id="verifyForm" class="modal-body form-stack">
+        <div class="info-summary-box">
+          <div id="verifyModalJudul" class="font-bold">-</div>
+          <div id="verifyModalCategory" class="muted-xs">-</div>
+        </div>
+
+        <div class="field">
+          <label for="verifyPemeriksa">Pustakawan Pemeriksa <span class="req">*</span></label>
+          <select id="verifyPemeriksa"></select>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="verifySim">Hasil Similarity Index (%) <span class="req">*</span></label>
+            <input type="number" id="verifySim" min="0" max="100" required placeholder="Contoh: 24" />
+          </div>
+          <div class="field">
+            <label for="verifyAi">Hasil Indikasi AI (%) <span class="req">*</span></label>
+            <input type="number" id="verifyAi" min="0" max="100" required placeholder="Contoh: 12" />
+          </div>
+        </div>
+
+        <div id="verifyAutoPreview" class="alert hidden"></div>
+
+        <div class="pdf-upload-box">
+          <div class="font-bold text-xs">Unggah File PDF Hasil Turnitin (Untuk Lampiran Email &amp; Mahasiswa)</div>
+          <input type="file" id="verifyPdfInput" accept=".pdf" />
+          <div id="verifyPdfStatus" class="pdf-ready-text hidden"></div>
+        </div>
+
+        <div class="field">
+          <label for="verifyCatatan">Catatan / Instruksi untuk Mahasiswa (Opsional)</label>
+          <textarea id="verifyCatatan" rows="2" placeholder="Catatan tambahan apabila diperlukan..."></textarea>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" id="btnCancelVerify" class="btn btn-outline">Batal</button>
+          <button type="submit" id="btnSaveVerify" class="btn btn-navy">Simpan Hasil &amp; Siapkan Email</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       MODAL 2: KIRIM EMAIL RESMI (perpustakaan@usni.ac.id)
+       ======================================================================= -->
+  <div id="emailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-box modal-box-lg">
+      <div class="modal-header modal-header-emerald">
+        <div>
+          <h3>Kirim Hasil Pengecekan Turnitin ke Email Mahasiswa</h3>
+          <p id="emailModalMeta">Akun Resmi: perpustakaan@usni.ac.id</p>
+        </div>
+        <button type="button" id="btnCloseEmailModal" class="modal-close" aria-label="Tutup">×</button>
+      </div>
+
+      <div class="modal-body form-stack">
+        <div id="emailCopiedToast" class="alert alert-success hidden">
+          ✓ Isi email berhasil disalin ke clipboard!
+        </div>
+
+        <div class="alert alert-info">
+          <strong>Info Lampiran PDF:</strong> Saat menekan tombol <strong>Kirim via Gmail (perpustakaan@usni.ac.id)</strong>,
+          file <strong id="emailPdfFileName">Hasil_Turnitin.pdf</strong> otomatis terunduh agar langsung dapat Anda lampirkan di Gmail.
+        </div>
+
+        <div class="field">
+          <label>Subjek Email:</label>
+          <div id="emailSubjectBox" class="readonly-box">Hasil Uji Turnitin</div>
+        </div>
+
+        <div class="field">
+          <label id="emailBodyLabel">Isi Pesan Resmi:</label>
+          <textarea id="emailBodyText" rows="10" readonly class="mono-textarea"></textarea>
+        </div>
+
+        <div class="modal-actions-spread">
+          <div class="btn-group">
+            <button type="button" id="btnCopyEmailBody" class="btn btn-outline">Salin Teks Email</button>
+            <button type="button" id="btnDownloadEmailPdf" class="btn btn-soft-blue">Unduh PDF Lampiran</button>
+          </div>
+          <button type="button" id="btnDispatchGmail" class="btn btn-emerald">
+            Kirim via Gmail (perpustakaan@usni.ac.id) →
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       MODAL 3: KONFIGURASI KONEKSI DATABASE SUPABASE
+       ======================================================================= -->
+  <div id="dbModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-header modal-header-navy">
+        <div>
+          <h3>Koneksi Database Supabase</h3>
+          <p>Hubungkan ke Supabase agar data &amp; file tersinkronisasi online (multi-user)</p>
+        </div>
+        <button type="button" id="btnCloseDbModal" class="modal-close" aria-label="Tutup">×</button>
+      </div>
+
+      <form id="dbConfigForm" class="modal-body form-stack">
+        <div id="dbModalStatusBox" class="alert alert-info">
+          Saat ini aplikasi berjalan di <strong>Mode Lokal (localStorage)</strong>. Masukkan Project URL &amp; Anon Key Supabase untuk mengaktifkan mode online.
+        </div>
+
+        <div class="field">
+          <label for="cfgSupabaseUrl">Supabase Project URL</label>
+          <input type="url" id="cfgSupabaseUrl" placeholder="https://xxxxx.supabase.co" />
+        </div>
+
+        <div class="field">
+          <label for="cfgSupabaseKey">Supabase Anon Public Key</label>
+          <input type="text" id="cfgSupabaseKey" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..." />
+        </div>
+
+        <div class="modal-actions-spread">
+          <button type="button" id="btnResetDbConfig" class="btn btn-outline">Gunakan Mode Lokal</button>
+          <button type="submit" class="btn btn-primary">Simpan &amp; Hubungkan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOMBOL BANTUAN WHATSAPP MENGAMBANG KHAS USNI -->
+  <a href="https://wa.me/6281934135086" target="_blank" rel="noopener noreferrer" class="wa-float">
+    <span class="wa-circle">WA</span>
+    <span class="wa-bubble">
+      <strong>Ada Pertanyaan?</strong>
+      <span>Silahkan Hubungi Kami</span>
+    </span>
+  </a>
+
+  <!-- Toast Notifikasi Global -->
+  <div id="globalToast" class="global-toast hidden"></div>
+
+  <!-- Supabase JS SDK (CDN — Tanpa npm install / build step) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+
+  <!-- App Scripts -->
+  <script src="js/config.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/export.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
