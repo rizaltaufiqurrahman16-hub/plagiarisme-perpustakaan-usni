@@ -1,6 +1,6 @@
 /**
  * Controller Utama Aplikasi Layanan Pengecekan Plagiarisme (Turnitin) — BPPP USNI
- * HTML + CSS + JavaScript murni (tanpa build step), siap Supabase & Vercel.
+ * HTML + CSS + JavaScript murni, terintegrasi Supabase & siap deploy Vercel.
  */
 (function () {
   const U = window.BPPP.Utils;
@@ -12,25 +12,35 @@
     authTab: "login", // 'login' | 'register'
     studentSubTab: "ajukan", // 'ajukan' | 'progres'
     adminTab: "proposal", // 'proposal' | 'skripsi' | 'tesis' | 'laporan'
-    reportMode: "daily", // 'daily' | 'all'
-    reportDate: U.todayStr(),
+    reportFilter: {
+      mode: "daily", // 'daily' | 'monthly' | 'range' | 'all'
+      date: U.todayStr(),
+      month: U.currentMonthStr(),
+      startDate: U.todayStr(),
+      endDate: U.todayStr(),
+      fakultas: "ALL",
+    },
     activePustakawanActor: window.BPPP.PUSTAKAWAN_PEMERIKSA[4],
     filterPemeriksa: "ALL",
     queueSearch: "",
     loggedInStudent: Store.getStudentSession(),
-    staffRole: Store.getStaffSession(), // 'pustakawan' | 'kabiro' | null
-    accounts: [],
-    submissions: [],
+    staffSession: Store.getStaffSession(), // { username, role, fullName } | null
+    pendingCountHeader: 0,
+    studentSubmissions: [],
+    staffSubmissions: [],
     selectedKarya: "Proposal Skripsi",
     selectedJenjang: "S1",
     pendingWordFile: null,
     pendingAccFile: null,
     prefillAccFileName: "",
     prefillAccFileUrl: null,
+    resubmitParentId: null,
+    resubmitRevisionNo: 1,
     surveyDrafts: {},
     verifyItemId: null,
     verifyPdfFile: null,
     emailItemId: null,
+    passwordTarget: null, // 'student' | 'staff'
   };
 
   const el = (id) => document.getElementById(id);
@@ -40,7 +50,12 @@
     toast.textContent = msg;
     toast.classList.remove("hidden");
     clearTimeout(showToast._timer);
-    showToast._timer = setTimeout(() => toast.classList.add("hidden"), 3000);
+    showToast._timer = setTimeout(() => toast.classList.add("hidden"), 3200);
+  }
+
+  function validateFileSize(file) {
+    const maxBytes = (window.BPPP.MAX_FILE_SIZE_MB || 20) * 1024 * 1024;
+    return file && file.size <= maxBytes;
   }
 
   function populateSelect(selectEl, options, selectedValue) {
@@ -63,7 +78,9 @@
       activeFak
     );
     const prodis = window.BPPP.FAKULTAS_PRODI[activeFak] || [];
-    const activeProdi = prodis.includes(selectedProdi) ? selectedProdi : prodis[0] || "";
+    const activeProdi = prodis.includes(selectedProdi)
+      ? selectedProdi
+      : prodis[0] || "";
     populateSelect(
       prodiSelect,
       prodis.map((p) => ({ value: p, label: p })),
@@ -84,9 +101,20 @@
     const pill = el("btnOpenDbModal");
     const txt = el("dbStatusText");
     const box = el("dbModalStatusBox");
-    if (Store.isOnline()) {
+    const isOnline = Store.isOnline();
+    const isManaged = Store.isManagedEnv();
+
+    // Sembunyikan info demo login saat sudah Supabase Online agar aman di produksi
+    el("studentDemoHint").classList.toggle("hidden", isOnline);
+    el("staffDemoHint").classList.toggle("hidden", isOnline);
+
+    if (isOnline) {
       pill.classList.remove("db-local");
       pill.classList.add("db-online");
+      pill.classList.toggle("db-locked", isManaged);
+      pill.title = isManaged
+        ? "Terhubung otomatis ke Supabase Online (Vercel ENV)"
+        : "Klik untuk kelola koneksi Supabase";
       txt.textContent = "Supabase Online";
       const cfg = Store.getActiveConfig();
       box.className = "alert alert-success";
@@ -94,17 +122,40 @@
         cfg ? cfg.source : "active"
       )}). Semua data akun, pengajuan, dan berkas tersimpan di database cloud.`;
     } else {
-      pill.classList.remove("db-online");
+      pill.classList.remove("db-online", "db-locked");
       pill.classList.add("db-local");
+      pill.title = "Atur koneksi Supabase";
       txt.textContent = "Mode Lokal (Demo)";
       box.className = "alert alert-info";
       box.innerHTML =
-        "Saat ini aplikasi berjalan di <strong>Mode Lokal (localStorage)</strong>. Masukkan Project URL &amp; Anon Key Supabase untuk mengaktifkan mode online multi-user.";
+        "Saat ini aplikasi berjalan di <strong>Mode Lokal (localStorage)</strong>. Masukkan Project URL &amp; Publishable/Anon Key Supabase untuk mengaktifkan mode online multi-user.";
     }
   }
 
   // ==========================================================================
-  // DATA DERIVED / METRICS
+  // LOAD DATA TERPISAH SESUAI ROLE (PRIVASI)
+  // ==========================================================================
+  async function refreshActiveData() {
+    state.pendingCountHeader = await Store.fetchPendingCount();
+    if (state.loggedInStudent) {
+      state.studentSubmissions = await Store.fetchStudentSubmissions(
+        state.loggedInStudent.nim
+      );
+    } else {
+      state.studentSubmissions = [];
+    }
+    if (state.staffSession) {
+      state.staffSubmissions = await Store.fetchAllSubmissions();
+      state.pendingCountHeader = state.staffSubmissions.filter(
+        (s) => s.status !== "Selesai"
+      ).length;
+    } else {
+      state.staffSubmissions = [];
+    }
+  }
+
+  // ==========================================================================
+  // FILTER & METRICS
   // ==========================================================================
   function splitCategories(list) {
     return {
@@ -125,15 +176,24 @@
   }
 
   function getFilteredReportLists() {
-    const base =
-      state.reportMode === "all"
-        ? state.submissions
-        : state.submissions.filter((s) => s.tanggal === state.reportDate);
+    const rf = state.reportFilter;
+    const base = state.staffSubmissions.filter((s) => {
+      if (rf.fakultas !== "ALL" && s.fakultas !== rf.fakultas) return false;
+      const tgl = String(s.tanggal || "");
+      if (rf.mode === "daily") return tgl === rf.date;
+      if (rf.mode === "monthly") return tgl.startsWith(rf.month);
+      if (rf.mode === "range") {
+        if (rf.startDate && tgl < rf.startDate) return false;
+        if (rf.endDate && tgl > rf.endDate) return false;
+        return true;
+      }
+      return true;
+    });
     return splitCategories(base);
   }
 
   function getFilteredQueueList() {
-    const cats = splitCategories(state.submissions);
+    const cats = splitCategories(state.staffSubmissions);
     const base =
       state.adminTab === "proposal"
         ? cats.proposal
@@ -160,20 +220,21 @@
   }
 
   // ==========================================================================
-  // RENDER VIEW SWITCHING
+  // RENDER HEADER & STUDENT PORTAL
   // ==========================================================================
   function renderHeader() {
-    const pendingCount = state.submissions.filter(
-      (s) => s.status !== "Selesai"
-    ).length;
     const badge = el("headerPendingBadge");
-    badge.textContent = String(pendingCount);
-    badge.classList.toggle("hidden", pendingCount === 0);
+    badge.textContent = String(state.pendingCountHeader);
+    badge.classList.toggle("hidden", state.pendingCountHeader === 0);
 
-    const btnMhs = el("btnRoleMahasiswa");
-    const btnStaff = el("btnRolePustakawan");
-    btnMhs.classList.toggle("active", state.roleView === "mahasiswa");
-    btnStaff.classList.toggle("active-staff", state.roleView === "pustakawan");
+    el("btnRoleMahasiswa").classList.toggle(
+      "active",
+      state.roleView === "mahasiswa"
+    );
+    el("btnRolePustakawan").classList.toggle(
+      "active-staff",
+      state.roleView === "pustakawan"
+    );
   }
 
   function syncStudentFormFromProfile() {
@@ -209,7 +270,12 @@
       const curFak = el("sfFakultas").value;
       const nextFak =
         curFak === "Program Pascasarjana" ? "Fakultas Teknik" : curFak;
-      populateFakultasProdi(el("sfFakultas"), el("sfProdi"), nextFak, el("sfProdi").value);
+      populateFakultasProdi(
+        el("sfFakultas"),
+        el("sfProdi"),
+        nextFak,
+        el("sfProdi").value
+      );
     }
   }
 
@@ -233,7 +299,7 @@
     el("studentProfileNim").textContent = `NIM: ${st.nim}`;
     el("studentProfileMeta").textContent = `${st.fakultas} • ${st.prodi} (${st.jenjang} • ${st.kampus})`;
 
-    const myList = state.submissions.filter((s) => s.nim === st.nim);
+    const myList = state.studentSubmissions;
     const pendingSurveys = myList.filter(
       (s) => s.status === "Selesai" && !s.survey
     ).length;
@@ -242,9 +308,18 @@
     el("studentSurveyAlert").classList.toggle("hidden", pendingSurveys === 0);
     el("pendingSurveyCountText").textContent = `${pendingSurveys} hasil pengecekan selesai`;
 
-    el("btnSubTabAjukan").classList.toggle("active", state.studentSubTab === "ajukan");
-    el("btnSubTabProgres").classList.toggle("active", state.studentSubTab === "progres");
-    el("studentSubmitForm").classList.toggle("hidden", state.studentSubTab !== "ajukan");
+    el("btnSubTabAjukan").classList.toggle(
+      "active",
+      state.studentSubTab === "ajukan"
+    );
+    el("btnSubTabProgres").classList.toggle(
+      "active",
+      state.studentSubTab === "progres"
+    );
+    el("studentSubmitForm").classList.toggle(
+      "hidden",
+      state.studentSubTab !== "ajukan"
+    );
     el("studentProgressContainer").classList.toggle(
       "hidden",
       state.studentSubTab !== "progres"
@@ -301,6 +376,17 @@
                 </div>`
               : "";
 
+          let suratBtnHtml = "";
+          if (!isProposal && item.hasilLulus) {
+            if (item.kabiroAcc) {
+              suratBtnHtml = `<button type="button" class="btn btn-blue btn-sm" data-action="print-surat" data-id="${U.escapeHtml(
+                item.id
+              )}">🖨️ Cetak / Simpan PDF Surat Bebas Plagiarisme</button>`;
+            } else {
+              suratBtnHtml = `<span class="badge badge-amber">⏳ Menunggu pengesahan ACC Kepala Biro BPPP untuk cetak Surat Bebas Plagiarisme</span>`;
+            }
+          }
+
           const surveyOrDownloadBlock = !item.survey
             ? `<div class="survey-box">
                 <div class="font-bold text-xs" style="color:#78350f;">
@@ -337,17 +423,11 @@
                       : ""
                   }
                 </div>
-                <div class="btn-group">
+                <div class="btn-group" style="align-items:center;">
                   <button type="button" class="btn btn-dark btn-sm" data-action="dl-pdf" data-id="${U.escapeHtml(
                     item.id
                   )}">⬇ Unduh PDF Hasil Turnitin</button>
-                  ${
-                    !isProposal && item.hasilLulus
-                      ? `<button type="button" class="btn btn-blue btn-sm" data-action="dl-surat" data-id="${U.escapeHtml(
-                          item.id
-                        )}">🏅 Unduh Surat Bebas Plagiarisme (.doc)</button>`
-                      : ""
-                  }
+                  ${suratBtnHtml}
                 </div>
               </div>`;
 
@@ -370,6 +450,13 @@
               <span class="badge badge-slate">${U.escapeHtml(item.jenisKarya)} • ${U.escapeHtml(
           item.jenjang
         )}</span>
+              ${
+                item.revisionNo > 1
+                  ? `<span class="badge badge-blue">Revisi ke-${item.revisionNo}${
+                      item.parentTicketId ? ` (${U.escapeHtml(item.parentTicketId)})` : ""
+                    }</span>`
+                  : ""
+              }
               ${
                 item.kabiroAcc
                   ? '<span class="badge badge-green">✓ Disahkan Kabiro BPPP</span>'
@@ -394,8 +481,8 @@
   // RENDER STAFF / KABIRO DASHBOARD
   // ==========================================================================
   function renderStaffDashboard() {
-    if (!state.staffRole) return;
-    const isKabiro = state.staffRole === "kabiro";
+    if (!state.staffSession) return;
+    const isKabiro = state.staffSession.role === "kabiro";
 
     el("staffHeroTitle").textContent = isKabiro
       ? "Dashboard Kepala Biro BPPP 📚"
@@ -409,9 +496,10 @@
     el("activePustakawanSelect").classList.toggle("hidden", isKabiro);
     el("activePustakawanSelect").value = state.activePustakawanActor;
 
-    const catsAll = splitCategories(state.submissions);
-    const completed = state.submissions.filter((s) => s.status === "Selesai");
-    const pendingCount = state.submissions.length - completed.length;
+    const all = state.staffSubmissions;
+    const catsAll = splitCategories(all);
+    const completed = all.filter((s) => s.status === "Selesai");
+    const pendingCount = all.length - completed.length;
     const durations = completed
       .map((s) =>
         U.calculateWorkingDurationMinutes(
@@ -429,7 +517,7 @@
       durations.length > 0
         ? ((metSla / durations.length) * 100).toFixed(1)
         : "100.0";
-    const surveys = state.submissions.map((s) => s.survey).filter(Boolean);
+    const surveys = all.map((s) => s.survey).filter(Boolean);
     const avgRating =
       surveys.length > 0
         ? (
@@ -437,7 +525,7 @@
           ).toFixed(1)
         : "5.0";
 
-    el("kpiTotal").textContent = String(state.submissions.length);
+    el("kpiTotal").textContent = String(all.length);
     el("kpiTotalSub").textContent = `${catsAll.proposal.length} Prop • ${catsAll.skripsi.length} S1 • ${catsAll.tesis.length} S2`;
     el("kpiPending").textContent = String(pendingCount);
     el("kpiSla").textContent = `${slaPct}%`;
@@ -485,7 +573,7 @@
       return;
     }
 
-    const isKabiro = state.staffRole === "kabiro";
+    const isKabiro = state.staffSession && state.staffSession.role === "kabiro";
 
     tbody.innerHTML = list
       .map((item) => {
@@ -497,11 +585,13 @@
         const isProposal = String(item.jenisKarya || "")
           .toLowerCase()
           .includes("proposal");
+        const waUrl = U.buildWhatsAppNotificationUrl(item);
 
         const pemeriksaOpts = window.BPPP.PUSTAKAWAN_PEMERIKSA.map(
           (nama) =>
             `<option value="${U.escapeHtml(nama)}"${
-              nama === (item.pustakawanPemeriksa || window.BPPP.PUSTAKAWAN_PEMERIKSA[4])
+              nama ===
+              (item.pustakawanPemeriksa || window.BPPP.PUSTAKAWAN_PEMERIKSA[4])
                 ? " selected"
                 : ""
             }>${U.escapeHtml(nama)}</option>`
@@ -541,7 +631,8 @@
 
         let kabiroHtml = "";
         if (item.status !== "Selesai") {
-          kabiroHtml = '<span class="badge badge-slate">Menunggu Hasil Periksa</span>';
+          kabiroHtml =
+            '<span class="badge badge-slate">Menunggu Hasil Periksa</span>';
         } else if (item.kabiroAcc) {
           kabiroHtml = `<span class="badge badge-green">✓ Sudah ACC (${U.formatTimeHM(
             item.kabiroAccAt
@@ -557,13 +648,21 @@
             item.id
           )}">✓ ACC Hasil Kerja</button>`;
         } else {
-          kabiroHtml = '<span class="badge badge-amber">Menunggu ACC Kabiro</span>';
+          kabiroHtml =
+            '<span class="badge badge-amber">Menunggu ACC Kabiro</span>';
         }
 
         return `<tr>
           <td style="white-space:nowrap;">
             <div class="ticket-id" style="font-size:12.5px;">${U.escapeHtml(item.id)}</div>
-            <div class="muted-xs">Masuk: ${U.formatTimeHM(item.submittedAt)}</div>
+            <div class="muted-xs">${U.escapeHtml(item.tanggal)} • ${U.formatTimeHM(
+          item.submittedAt
+        )}</div>
+            ${
+              item.revisionNo > 1
+                ? `<span class="badge badge-blue" style="margin-top:4px;">Revisi ke-${item.revisionNo}</span>`
+                : ""
+            }
           </td>
           <td>
             <div class="font-bold">${U.escapeHtml(item.namaMahasiswa)}</div>
@@ -614,9 +713,9 @@
               )}">${item.status === "Selesai" ? "Edit Hasil" : "Input Hasil Turnitin"}</button>
               ${
                 item.status === "Selesai" && !isProposal && item.hasilLulus
-                  ? `<button type="button" class="btn btn-blue btn-sm" data-action="dl-surat" data-id="${U.escapeHtml(
+                  ? `<button type="button" class="btn btn-blue btn-sm" data-action="print-surat" data-id="${U.escapeHtml(
                       item.id
-                    )}">🏅 Surat Bebas Plagiasi</button>`
+                    )}">🖨️ Cetak Surat Bebas Plagiasi</button>`
                   : ""
               }
               ${
@@ -626,6 +725,16 @@
                     )}">✉ Kirim Email</button>`
                   : ""
               }
+              ${
+                item.status === "Selesai" && waUrl
+                  ? `<a href="${U.escapeHtml(
+                      waUrl
+                    )}" target="_blank" rel="noopener noreferrer" class="btn btn-wa btn-sm" style="text-decoration:none;">💬 WA Mahasiswa</a>`
+                  : ""
+              }
+              <button type="button" class="btn btn-outline-danger btn-sm" data-action="delete-ticket" data-id="${U.escapeHtml(
+                item.id
+              )}">🗑 Hapus</button>
             </div>
           </td>
           <td>
@@ -641,17 +750,34 @@
   }
 
   function renderReportPanel() {
-    el("btnReportDaily").classList.toggle("active", state.reportMode === "daily");
-    el("btnReportAll").classList.toggle("active", state.reportMode === "all");
-    el("reportDateWrap").classList.toggle("hidden", state.reportMode !== "daily");
-    el("reportDateInput").value = state.reportDate;
+    const rf = state.reportFilter;
+    document.querySelectorAll("#reportModeControls .seg-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.rmode === rf.mode);
+    });
+    el("reportDateWrap").classList.toggle("hidden", rf.mode !== "daily");
+    el("reportMonthWrap").classList.toggle("hidden", rf.mode !== "monthly");
+    el("reportRangeWrap").classList.toggle("hidden", rf.mode !== "range");
+
+    el("reportDateInput").value = rf.date;
+    el("reportMonthInput").value = rf.month;
+    el("reportStartInput").value = rf.startDate;
+    el("reportEndInput").value = rf.endDate;
+    el("reportFakultasFilter").value = rf.fakultas;
 
     const lists = getFilteredReportLists();
     const mP = U.computeCategoryMetrics(lists.proposal, true);
     const mS = U.computeCategoryMetrics(lists.skripsi, false);
     const mT = U.computeCategoryMetrics(lists.tesis, false);
 
-    const cardHtml = (title, badgeText, headClass, accentColor, m, passLabel, revLabel) => `
+    const cardHtml = (
+      title,
+      badgeText,
+      headClass,
+      accentColor,
+      m,
+      passLabel,
+      revLabel
+    ) => `
       <div class="rekap-card">
         <div class="rekap-head ${headClass}">
           <span>${title}</span>
@@ -704,9 +830,10 @@
       state.roleView === "mahasiswa" && !state.loggedInStudent;
     const showStudentDash =
       state.roleView === "mahasiswa" && Boolean(state.loggedInStudent);
-    const showStaffAuth = state.roleView === "pustakawan" && !state.staffRole;
+    const showStaffAuth =
+      state.roleView === "pustakawan" && !state.staffSession;
     const showStaffDash =
-      state.roleView === "pustakawan" && Boolean(state.staffRole);
+      state.roleView === "pustakawan" && Boolean(state.staffSession);
 
     el("viewStudentAuth").classList.toggle("hidden", !showStudentAuth);
     el("viewStudentDashboard").classList.toggle("hidden", !showStudentDash);
@@ -719,27 +846,25 @@
         "active",
         state.authTab === "register"
       );
-      el("studentLoginForm").classList.toggle("hidden", state.authTab !== "login");
+      el("studentLoginForm").classList.toggle(
+        "hidden",
+        state.authTab !== "login"
+      );
       el("studentRegisterForm").classList.toggle(
         "hidden",
         state.authTab !== "register"
       );
     }
 
-    if (showStudentDash) {
-      renderStudentDashboard();
-    }
-
-    if (showStaffDash) {
-      renderStaffDashboard();
-    }
+    if (showStudentDash) renderStudentDashboard();
+    if (showStaffDash) renderStaffDashboard();
   }
 
   // ==========================================================================
-  // MODALS: VERIFY TURNITIN, EMAIL RESMI, & SUPABASE CONFIG
+  // MODALS
   // ==========================================================================
   function openVerifyModal(id) {
-    const item = state.submissions.find((s) => s.id === id);
+    const item = state.staffSubmissions.find((s) => s.id === id);
     if (!item) return;
     state.verifyItemId = id;
     state.verifyPdfFile = null;
@@ -749,7 +874,8 @@
     el("verifyModalCategory").textContent = `Jenjang: ${item.jenjang} • Kategori: ${item.jenisKarya}`;
     el("verifyPemeriksa").value =
       item.pustakawanPemeriksa || state.activePustakawanActor;
-    el("verifySim").value = item.similarity !== null ? String(item.similarity) : "";
+    el("verifySim").value =
+      item.similarity !== null ? String(item.similarity) : "";
     el("verifyAi").value = item.aiScore !== null ? String(item.aiScore) : "";
     el("verifyCatatan").value = item.catatanAdmin || "";
     el("verifyPdfInput").value = "";
@@ -767,7 +893,7 @@
   }
 
   function updateVerifyAutoPreview() {
-    const item = state.submissions.find((s) => s.id === state.verifyItemId);
+    const item = state.staffSubmissions.find((s) => s.id === state.verifyItemId);
     const preview = el("verifyAutoPreview");
     const simStr = el("verifySim").value;
     const aiStr = el("verifyAi").value;
@@ -775,7 +901,12 @@
       preview.classList.add("hidden");
       return;
     }
-    const res = U.evaluateEligibility(item.jenisKarya, item.jenjang, simStr, aiStr);
+    const res = U.evaluateEligibility(
+      item.jenisKarya,
+      item.jenjang,
+      simStr,
+      aiStr
+    );
     preview.className = `alert ${res.passed ? "alert-success" : "alert-error"}`;
     preview.innerHTML = `<div class="font-bold">STATUS OTOMATIS: ${
       res.passed ? "LULUS PENGECEKAN" : "BELUM LULUS (PERLU PERBAIKAN)"
@@ -785,7 +916,7 @@
   }
 
   function openEmailModal(id) {
-    const item = state.submissions.find((s) => s.id === id);
+    const item = state.staffSubmissions.find((s) => s.id === id);
     if (!item) return;
     state.emailItemId = id;
     const draft = U.buildEmailDraft(item);
@@ -802,11 +933,27 @@
     el("emailModal").classList.remove("hidden");
   }
 
+  function openPasswordModal(target) {
+    state.passwordTarget = target;
+    el("passwordModalTitle").textContent =
+      target === "staff"
+        ? "Ganti Password Akun Staf / Kabiro"
+        : "Ganti Password Akun Mahasiswa";
+    el("passwordModalSub").textContent =
+      target === "staff"
+        ? `Username: ${state.staffSession ? state.staffSession.username : "-"}`
+        : `NIM: ${state.loggedInStudent ? state.loggedInStudent.nim : "-"}`;
+    el("passwordFormError").classList.add("hidden");
+    el("pwOld").value = "";
+    el("pwNew").value = "";
+    el("pwConfirm").value = "";
+    el("passwordModal").classList.remove("hidden");
+  }
+
   // ==========================================================================
   // EVENT BINDINGS
   // ==========================================================================
   function bindEvents() {
-    // Role Switcher
     el("btnRoleMahasiswa").addEventListener("click", () => {
       state.roleView = "mahasiswa";
       renderAll();
@@ -816,7 +963,6 @@
       renderAll();
     });
 
-    // Student Auth Tabs
     el("btnAuthTabLogin").addEventListener("click", () => {
       state.authTab = "login";
       el("studentAuthError").classList.add("hidden");
@@ -828,7 +974,6 @@
       renderAll();
     });
 
-    // Register Cascading Dropdowns
     el("regJenjang").addEventListener("change", (e) => {
       const fak =
         e.target.value === "S2" ? "Program Pascasarjana" : "Fakultas Teknik";
@@ -838,30 +983,38 @@
       populateFakultasProdi(el("regFakultas"), el("regProdi"), e.target.value, "");
     });
 
-    // Student Login Submit
-    el("studentLoginForm").addEventListener("submit", (e) => {
+    // Student Login
+    el("studentLoginForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const nim = el("loginNim").value.trim();
-      const pass = el("loginPassword").value;
-      const found = state.accounts.find(
-        (acc) => acc.nim === nim && acc.password === pass
-      );
-      if (!found) {
-        const errEl = el("studentAuthError");
-        errEl.textContent =
-          "NIM atau password tidak sesuai. Silakan periksa kembali atau daftar akun baru.";
-        errEl.classList.remove("hidden");
-        return;
+      const errEl = el("studentAuthError");
+      const btn = el("btnStudentLoginSubmit");
+      btn.disabled = true;
+      btn.textContent = "Memeriksa akun...";
+      try {
+        const found = await Store.verifyStudentLogin(
+          el("loginNim").value,
+          el("loginPassword").value
+        );
+        if (!found) {
+          errEl.textContent =
+            "NIM atau password tidak sesuai. Silakan periksa kembali atau daftar akun baru.";
+          errEl.classList.remove("hidden");
+          return;
+        }
+        errEl.classList.add("hidden");
+        el("loginPassword").value = "";
+        state.loggedInStudent = found;
+        Store.saveStudentSession(found);
+        await refreshActiveData();
+        syncStudentFormFromProfile();
+        renderAll();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Masuk ke Dashboard Mahasiswa →";
       }
-      el("studentAuthError").classList.add("hidden");
-      el("loginPassword").value = "";
-      state.loggedInStudent = found;
-      Store.saveStudentSession(found);
-      syncStudentFormFromProfile();
-      renderAll();
     });
 
-    // Student Register Submit
+    // Student Register
     el("studentRegisterForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const errEl = el("studentAuthError");
@@ -882,32 +1035,42 @@
         errEl.classList.remove("hidden");
         return;
       }
-      if (state.accounts.some((acc) => acc.nim === newAcc.nim)) {
-        errEl.textContent =
-          "NIM tersebut sudah terdaftar. Silakan masuk melalui tab Login.";
+      if (newAcc.password.length < 4) {
+        errEl.textContent = "Password minimal 4 karakter.";
         errEl.classList.remove("hidden");
         return;
       }
+      const btn = el("btnStudentRegisterSubmit");
+      btn.disabled = true;
+      btn.textContent = "Mendaftarkan akun...";
       try {
-        state.accounts = await Store.registerStudentAccount(
-          newAcc,
-          state.accounts
-        );
+        const safeAcc = await Store.registerStudentAccount(newAcc);
         errEl.classList.add("hidden");
-        state.loggedInStudent = newAcc;
-        Store.saveStudentSession(newAcc);
+        state.loggedInStudent = safeAcc;
+        Store.saveStudentSession(safeAcc);
+        await refreshActiveData();
         syncStudentFormFromProfile();
         showToast("Akun berhasil didaftarkan!");
         renderAll();
       } catch (err) {
-        errEl.textContent = `Gagal mendaftar akun: ${err.message}`;
+        errEl.textContent = err.message;
         errEl.classList.remove("hidden");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Daftar & Masuk Sekarang →";
       }
     });
 
-    // Student Logout & Sub-tabs
+    el("btnStudentChangePass").addEventListener("click", () =>
+      openPasswordModal("student")
+    );
+    el("btnStaffChangePass").addEventListener("click", () =>
+      openPasswordModal("staff")
+    );
+
     el("btnStudentLogout").addEventListener("click", () => {
       state.loggedInStudent = null;
+      state.studentSubmissions = [];
       Store.saveStudentSession(null);
       el("sfNama").value = "";
       el("sfNim").value = "";
@@ -929,7 +1092,6 @@
       renderAll();
     });
 
-    // Student Submission Form Controls
     el("karyaSelector").addEventListener("click", (e) => {
       const btn = e.target.closest(".karya-card");
       if (btn) selectKaryaCard(btn.dataset.karya);
@@ -952,6 +1114,16 @@
         el("sfWordFileBadge").classList.add("hidden");
         return;
       }
+      if (!validateFileSize(file)) {
+        setStudentFormBanner(
+          "error",
+          `Ukuran file terlalu besar! Maksimal ${window.BPPP.MAX_FILE_SIZE_MB} MB.`
+        );
+        e.target.value = "";
+        state.pendingWordFile = null;
+        el("sfWordFileBadge").classList.add("hidden");
+        return;
+      }
       state.pendingWordFile = file;
       el("sfWordFileBadge").textContent = `✓ ${file.name}`;
       el("sfWordFileBadge").classList.remove("hidden");
@@ -961,6 +1133,14 @@
     el("sfAccFile").addEventListener("change", (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
+      if (!validateFileSize(file)) {
+        setStudentFormBanner(
+          "error",
+          `Ukuran file bukti ACC melebihi batas maksimal ${window.BPPP.MAX_FILE_SIZE_MB} MB.`
+        );
+        e.target.value = "";
+        return;
+      }
       state.pendingAccFile = file;
       state.prefillAccFileName = file.name;
       state.prefillAccFileUrl = null;
@@ -1052,13 +1232,19 @@
           aiScore: null,
           catatanAdmin: "",
           emailSentAt: null,
+          revisionNo: state.resubmitRevisionNo || 1,
+          parentTicketId: state.resubmitParentId || null,
           survey: null,
         };
 
-        state.submissions = await Store.insertSubmission(
+        state.studentSubmissions = await Store.insertSubmission(
           newSubmission,
-          state.submissions
+          state.studentSubmissions
         );
+        if (state.staffSession) {
+          state.staffSubmissions = [newSubmission, ...state.staffSubmissions];
+        }
+        state.pendingCountHeader += 1;
 
         el("sfJudul").value = "";
         el("sfWordFile").value = "";
@@ -1069,6 +1255,8 @@
         state.pendingAccFile = null;
         state.prefillAccFileName = "";
         state.prefillAccFileUrl = null;
+        state.resubmitParentId = null;
+        state.resubmitRevisionNo = 1;
 
         setStudentFormBanner(
           "success",
@@ -1085,13 +1273,13 @@
       }
     });
 
-    // Student Progress Delegated Actions (Resubmit, Survey, Downloads)
+    // Student Progress Delegated Actions
     el("studentProgressContainer").addEventListener("click", async (e) => {
       const btn = e.target.closest("[data-action]");
       if (!btn) return;
       const action = btn.dataset.action;
       const id = btn.dataset.id;
-      const item = state.submissions.find((s) => s.id === id);
+      const item = state.studentSubmissions.find((s) => s.id === id);
       if (!item) return;
 
       if (action === "rate") {
@@ -1109,10 +1297,15 @@
           },
         };
         try {
-          state.submissions = await Store.updateSubmission(
+          state.studentSubmissions = await Store.updateSubmission(
             updated,
-            state.submissions
+            state.studentSubmissions
           );
+          if (state.staffSession) {
+            state.staffSubmissions = state.staffSubmissions.map((s) =>
+              s.id === updated.id ? updated : s
+            );
+          }
           showToast("Terima kasih! Survei terkirim & unduhan dibuka.");
           renderAll();
         } catch (err) {
@@ -1120,8 +1313,8 @@
         }
       } else if (action === "dl-pdf") {
         Exp.downloadTurnitinPdf(item);
-      } else if (action === "dl-surat") {
-        Exp.downloadSuratBebasPlagiasi(item);
+      } else if (action === "print-surat") {
+        Exp.printSuratBebasPlagiasi(item);
       } else if (action === "resubmit") {
         el("sfNama").value = item.namaMahasiswa;
         el("sfNim").value = item.nim;
@@ -1142,13 +1335,15 @@
         el("sfWordFileBadge").classList.add("hidden");
         state.prefillAccFileName = item.accFileName || "";
         state.prefillAccFileUrl = item.accFileUrl || null;
+        state.resubmitParentId = item.id;
+        state.resubmitRevisionNo = (item.revisionNo || 1) + 1;
         if (item.accFileName) {
           el("sfAccFileBadge").textContent = `✓ ${item.accFileName}`;
           el("sfAccFileBadge").classList.remove("hidden");
         }
         setStudentFormBanner(
           "warn",
-          `Mode Perbaikan Naskah (${item.id}): Silakan unggah kembali file Word (.doc / .docx) yang telah direvisi.`
+          `Mode Perbaikan Naskah — Revisi ke-${state.resubmitRevisionNo} dari ${item.id}: Silakan unggah kembali file Word (.doc / .docx) yang telah direvisi.`
         );
         state.studentSubTab = "ajukan";
         renderAll();
@@ -1172,23 +1367,24 @@
         el("staffPassword").value
       );
       if (!res) {
-        errEl.textContent =
-          "Username atau password salah. Gunakan admin / admin (Staf Pustakawan) atau kabiro / kabiro (Kepala Biro BPPP).";
+        errEl.textContent = "Username atau password tidak sesuai.";
         errEl.classList.remove("hidden");
         return;
       }
       errEl.classList.add("hidden");
       el("staffPassword").value = "";
-      state.staffRole = res.role;
+      state.staffSession = res;
       if (res.role === "kabiro") {
         state.activePustakawanActor = window.BPPP.PUSTAKAWAN_PEMERIKSA[0];
       }
-      Store.saveStaffSession(res.role);
+      Store.saveStaffSession(res);
+      await refreshActiveData();
       renderAll();
     });
 
     el("btnStaffLogout").addEventListener("click", () => {
-      state.staffRole = null;
+      state.staffSession = null;
+      state.staffSubmissions = [];
       Store.saveStaffSession(null);
       el("staffUsername").value = "";
       el("staffPassword").value = "";
@@ -1200,9 +1396,7 @@
     });
 
     el("btnRefreshData").addEventListener("click", async () => {
-      const data = await Store.fetchAllData();
-      state.accounts = data.accounts;
-      state.submissions = data.submissions;
+      await refreshActiveData();
       showToast("Data berhasil dimuat ulang.");
       renderAll();
     });
@@ -1225,13 +1419,16 @@
       renderQueueTable();
     });
 
-    // Queue Table Delegated Events
+    // Queue Table Actions
     el("adminQueueTbody").addEventListener("change", async (e) => {
       if (e.target.dataset.action !== "assign-pemeriksa") return;
-      const item = state.submissions.find((s) => s.id === e.target.dataset.id);
+      const item = state.staffSubmissions.find((s) => s.id === e.target.dataset.id);
       if (!item) return;
       const updated = { ...item, pustakawanPemeriksa: e.target.value };
-      state.submissions = await Store.updateSubmission(updated, state.submissions);
+      state.staffSubmissions = await Store.updateSubmission(
+        updated,
+        state.staffSubmissions
+      );
       showToast(`Pemeriksa diubah ke ${e.target.value}`);
     });
 
@@ -1240,7 +1437,7 @@
       if (!btn) return;
       const action = btn.dataset.action;
       const id = btn.dataset.id;
-      const item = state.submissions.find((s) => s.id === id);
+      const item = state.staffSubmissions.find((s) => s.id === id);
       if (!item) return;
 
       if (action === "dl-word") {
@@ -1249,8 +1446,8 @@
         Exp.downloadAccFile(item);
       } else if (action === "dl-pdf") {
         Exp.downloadTurnitinPdf(item);
-      } else if (action === "dl-surat") {
-        Exp.downloadSuratBebasPlagiasi(item);
+      } else if (action === "print-surat") {
+        Exp.printSuratBebasPlagiasi(item);
       } else if (action === "open-verify") {
         openVerifyModal(id);
       } else if (action === "open-email") {
@@ -1263,23 +1460,23 @@
           pustakawanPemeriksa:
             item.pustakawanPemeriksa || state.activePustakawanActor,
         };
-        state.submissions = await Store.updateSubmission(
+        state.staffSubmissions = await Store.updateSubmission(
           updated,
-          state.submissions
+          state.staffSubmissions
         );
         showToast(`Tiket ${id} mulai diperiksa.`);
         renderAll();
       } else if (action === "toggle-acc") {
-        if (state.staffRole !== "kabiro") return;
+        if (!state.staffSession || state.staffSession.role !== "kabiro") return;
         const nextAcc = !item.kabiroAcc;
         const updated = {
           ...item,
           kabiroAcc: nextAcc,
           kabiroAccAt: nextAcc ? new Date().toISOString() : null,
         };
-        state.submissions = await Store.updateSubmission(
+        state.staffSubmissions = await Store.updateSubmission(
           updated,
-          state.submissions
+          state.staffSubmissions
         );
         showToast(
           nextAcc
@@ -1287,20 +1484,52 @@
             : `ACC Kepala Biro dibatalkan untuk ${id}.`
         );
         renderAll();
+      } else if (action === "delete-ticket") {
+        const ok = window.confirm(
+          `Hapus pengajuan ${item.id} (${item.namaMahasiswa}) secara permanen?`
+        );
+        if (!ok) return;
+        try {
+          state.staffSubmissions = await Store.deleteSubmission(
+            id,
+            state.staffSubmissions
+          );
+          state.pendingCountHeader = state.staffSubmissions.filter(
+            (s) => s.status !== "Selesai"
+          ).length;
+          showToast(`Tiket ${id} berhasil dihapus.`);
+          renderAll();
+        } catch (err) {
+          showToast(`Gagal menghapus tiket: ${err.message}`);
+        }
       }
     });
 
-    // Report Panel Controls & Exports
-    el("btnReportDaily").addEventListener("click", () => {
-      state.reportMode = "daily";
-      renderReportPanel();
-    });
-    el("btnReportAll").addEventListener("click", () => {
-      state.reportMode = "all";
+    // Report Panel Controls (Harian / Bulanan / Rentang / Semua + Fakultas)
+    el("reportModeControls").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-rmode]");
+      if (!btn) return;
+      state.reportFilter.mode = btn.dataset.rmode;
       renderReportPanel();
     });
     el("reportDateInput").addEventListener("change", (e) => {
-      state.reportDate = e.target.value || U.todayStr();
+      state.reportFilter.date = e.target.value || U.todayStr();
+      renderReportPanel();
+    });
+    el("reportMonthInput").addEventListener("change", (e) => {
+      state.reportFilter.month = e.target.value || U.currentMonthStr();
+      renderReportPanel();
+    });
+    el("reportStartInput").addEventListener("change", (e) => {
+      state.reportFilter.startDate = e.target.value;
+      renderReportPanel();
+    });
+    el("reportEndInput").addEventListener("change", (e) => {
+      state.reportFilter.endDate = e.target.value;
+      renderReportPanel();
+    });
+    el("reportFakultasFilter").addEventListener("change", (e) => {
+      state.reportFilter.fakultas = e.target.value;
       renderReportPanel();
     });
 
@@ -1308,24 +1537,21 @@
       Exp.downloadExcelCategory(
         "PROPOSAL",
         getFilteredReportLists(),
-        state.reportMode,
-        state.reportDate
+        state.reportFilter
       );
     });
     el("btnExportSkripsi").addEventListener("click", () => {
       Exp.downloadExcelCategory(
         "SKRIPSI_S1",
         getFilteredReportLists(),
-        state.reportMode,
-        state.reportDate
+        state.reportFilter
       );
     });
     el("btnExportTesis").addEventListener("click", () => {
       Exp.downloadExcelCategory(
         "TESIS_S2",
         getFilteredReportLists(),
-        state.reportMode,
-        state.reportDate
+        state.reportFilter
       );
     });
     el("btnExportSlaDoc").addEventListener("click", () => {
@@ -1335,12 +1561,7 @@
         skripsi: U.computeCategoryMetrics(lists.skripsi, false),
         tesis: U.computeCategoryMetrics(lists.tesis, false),
       };
-      Exp.downloadOfficialSlaDoc(
-        lists,
-        metrics,
-        state.reportMode,
-        state.reportDate
-      );
+      Exp.downloadOfficialSlaDoc(lists, metrics, state.reportFilter);
     });
 
     // Verify Modal Events
@@ -1355,6 +1576,13 @@
     el("verifyPdfInput").addEventListener("change", (e) => {
       const f = e.target.files && e.target.files[0];
       if (!f) return;
+      if (!validateFileSize(f)) {
+        showToast(
+          `Ukuran PDF melebihi batas maksimal ${window.BPPP.MAX_FILE_SIZE_MB} MB.`
+        );
+        e.target.value = "";
+        return;
+      }
       state.verifyPdfFile = f;
       el("verifyPdfStatus").textContent = `File PDF siap dilampirkan: ${f.name}`;
       el("verifyPdfStatus").classList.remove("hidden");
@@ -1362,7 +1590,9 @@
 
     el("verifyForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const item = state.submissions.find((s) => s.id === state.verifyItemId);
+      const item = state.staffSubmissions.find(
+        (s) => s.id === state.verifyItemId
+      );
       if (!item) return;
 
       const simVal = Number(el("verifySim").value);
@@ -1408,10 +1638,13 @@
           turnitinPdfUrl: pdfUrl,
         };
 
-        state.submissions = await Store.updateSubmission(
+        state.staffSubmissions = await Store.updateSubmission(
           updated,
-          state.submissions
+          state.staffSubmissions
         );
+        state.pendingCountHeader = state.staffSubmissions.filter(
+          (s) => s.status !== "Selesai"
+        ).length;
         el("verifyModal").classList.add("hidden");
         renderAll();
         openEmailModal(updated.id);
@@ -1444,18 +1677,18 @@
       }
     });
     el("btnDownloadEmailPdf").addEventListener("click", () => {
-      const item = state.submissions.find((s) => s.id === state.emailItemId);
+      const item = state.staffSubmissions.find((s) => s.id === state.emailItemId);
       if (item) Exp.downloadTurnitinPdf(item);
     });
     el("btnDispatchGmail").addEventListener("click", async () => {
-      const item = state.submissions.find((s) => s.id === state.emailItemId);
+      const item = state.staffSubmissions.find((s) => s.id === state.emailItemId);
       if (!item) return;
       const draft = U.buildEmailDraft(item);
       Exp.downloadTurnitinPdf(item);
       const updated = { ...item, emailSentAt: new Date().toISOString() };
-      state.submissions = await Store.updateSubmission(
+      state.staffSubmissions = await Store.updateSubmission(
         updated,
-        state.submissions
+        state.staffSubmissions
       );
       const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&authuser=${encodeURIComponent(
         "perpustakaan@usni.ac.id"
@@ -1466,8 +1699,62 @@
       renderAll();
     });
 
-    // Supabase Config Modal Events
+    // Password Modal Events
+    el("btnClosePasswordModal").addEventListener("click", () =>
+      el("passwordModal").classList.add("hidden")
+    );
+    el("btnCancelPassword").addEventListener("click", () =>
+      el("passwordModal").classList.add("hidden")
+    );
+    el("passwordForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errEl = el("passwordFormError");
+      const oldPw = el("pwOld").value;
+      const newPw = el("pwNew").value.trim();
+      const confirmPw = el("pwConfirm").value.trim();
+
+      if (newPw.length < 4) {
+        errEl.textContent = "Password baru minimal 4 karakter.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+      if (newPw !== confirmPw) {
+        errEl.textContent = "Konfirmasi password baru tidak sama.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+
+      const btn = el("btnSavePassword");
+      btn.disabled = true;
+      btn.textContent = "Menyimpan...";
+      try {
+        if (state.passwordTarget === "staff" && state.staffSession) {
+          await Store.changeStaffPassword(
+            state.staffSession.username,
+            oldPw,
+            newPw
+          );
+        } else if (state.passwordTarget === "student" && state.loggedInStudent) {
+          await Store.changeStudentPassword(
+            state.loggedInStudent.nim,
+            oldPw,
+            newPw
+          );
+        }
+        el("passwordModal").classList.add("hidden");
+        showToast("Password berhasil diperbarui!");
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove("hidden");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Simpan Password Baru";
+      }
+    });
+
+    // Supabase Config Modal (Terkunci saat berjalan via Vercel ENV)
     el("btnOpenDbModal").addEventListener("click", () => {
+      if (Store.isManagedEnv()) return;
       const localCfg = window.BPPP.getLocalSupabaseConfig();
       el("cfgSupabaseUrl").value = (localCfg && localCfg.url) || "";
       el("cfgSupabaseKey").value = (localCfg && localCfg.anonKey) || "";
@@ -1480,9 +1767,7 @@
     el("btnResetDbConfig").addEventListener("click", async () => {
       window.BPPP.clearLocalSupabaseConfig();
       await Store.init();
-      const data = await Store.fetchAllData();
-      state.accounts = data.accounts;
-      state.submissions = data.submissions;
+      await refreshActiveData();
       updateDbStatusUI();
       el("dbModal").classList.add("hidden");
       showToast("Beralih ke Mode Lokal (localStorage).");
@@ -1493,14 +1778,12 @@
       const url = el("cfgSupabaseUrl").value.trim();
       const key = el("cfgSupabaseKey").value.trim();
       if (!url || !key) {
-        showToast("Isi Project URL dan Anon Key Supabase terlebih dahulu.");
+        showToast("Isi Project URL dan Publishable/Anon Key Supabase terlebih dahulu.");
         return;
       }
       window.BPPP.saveLocalSupabaseConfig(url, key);
       const res = await Store.init();
-      const data = await Store.fetchAllData();
-      state.accounts = data.accounts;
-      state.submissions = data.submissions;
+      await refreshActiveData();
       updateDbStatusUI();
       el("dbModal").classList.add("hidden");
       showToast(
@@ -1520,22 +1803,21 @@
       el("regFakultas"),
       el("regProdi"),
       "Fakultas Teknik",
-      "Teknik Industri"
+      "Teknik Informatika"
     );
     populateFakultasProdi(
       el("sfFakultas"),
       el("sfProdi"),
       "Fakultas Teknik",
-      "Teknik Industri"
+      "Teknik Informatika"
     );
 
-    const pemeriksaOptions = window.BPPP.PUSTAKAWAN_PEMERIKSA.map((nama) => ({
-      value: nama,
-      label: `Petugas: ${nama}`,
-    }));
     populateSelect(
       el("activePustakawanSelect"),
-      pemeriksaOptions,
+      window.BPPP.PUSTAKAWAN_PEMERIKSA.map((nama) => ({
+        value: nama,
+        label: `Petugas: ${nama}`,
+      })),
       state.activePustakawanActor
     );
     populateSelect(
@@ -1551,6 +1833,17 @@
       window.BPPP.PUSTAKAWAN_PEMERIKSA.map((n) => ({ value: n, label: n })),
       state.activePustakawanActor
     );
+    populateSelect(
+      el("reportFakultasFilter"),
+      [
+        { value: "ALL", label: "Semua Fakultas" },
+        ...Object.keys(window.BPPP.FAKULTAS_PRODI).map((f) => ({
+          value: f,
+          label: f,
+        })),
+      ],
+      "ALL"
+    );
 
     bindEvents();
     updateClockWib();
@@ -1558,9 +1851,7 @@
 
     await Store.init();
     updateDbStatusUI();
-    const data = await Store.fetchAllData();
-    state.accounts = data.accounts;
-    state.submissions = data.submissions;
+    await refreshActiveData();
 
     if (state.loggedInStudent) {
       syncStudentFormFromProfile();

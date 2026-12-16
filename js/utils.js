@@ -1,6 +1,6 @@
 /**
  * Utilitas Waktu, Perhitungan SLA (1 Hari Kerja), Validasi SK Rektor 044/2026,
- * Statistik Kategori, dan Generator Draf Email Resmi BPPP USNI.
+ * Statistik Kategori, Draf Email Resmi, dan Pesan WhatsApp BPPP USNI.
  */
 window.BPPP = window.BPPP || {};
 
@@ -22,6 +22,10 @@ window.BPPP.Utils = (function () {
     return `${yyyy}-${mm}-${dd}`;
   }
 
+  function currentMonthStr() {
+    return todayStr().slice(0, 7); // YYYY-MM
+  }
+
   function formatTimeHM(isoString) {
     if (!isoString) return "-";
     const d = new Date(isoString);
@@ -30,6 +34,46 @@ window.BPPP.Utils = (function () {
       hour: "2-digit",
       minute: "2-digit",
     });
+  }
+
+  function formatReportPeriodLabel(reportFilter) {
+    const mode = reportFilter.mode || "daily";
+    const fakSuffix =
+      reportFilter.fakultas && reportFilter.fakultas !== "ALL"
+        ? ` — ${reportFilter.fakultas}`
+        : "";
+
+    if (mode === "daily") {
+      const d = new Date(`${reportFilter.date}T00:00:00`);
+      const text = Number.isNaN(d.getTime())
+        ? reportFilter.date
+        : d.toLocaleDateString("id-ID", {
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+          });
+      return `${text}${fakSuffix}`;
+    }
+    if (mode === "monthly") {
+      const [y, m] = String(reportFilter.month || currentMonthStr()).split("-");
+      const d = new Date(Number(y), Number(m) - 1, 1);
+      const text = Number.isNaN(d.getTime())
+        ? reportFilter.month
+        : d.toLocaleDateString("id-ID", { month: "long", year: "numeric" });
+      return `Bulan ${text}${fakSuffix}`;
+    }
+    if (mode === "range") {
+      return `${reportFilter.startDate || "-"} s.d. ${reportFilter.endDate || "-"}${fakSuffix}`;
+    }
+    return `Semua Periode Layanan 2026/2027${fakSuffix}`;
+  }
+
+  function formatReportFileSuffix(reportFilter) {
+    const mode = reportFilter.mode || "daily";
+    if (mode === "daily") return reportFilter.date || todayStr();
+    if (mode === "monthly") return `Bulan_${reportFilter.month || currentMonthStr()}`;
+    if (mode === "range") return `${reportFilter.startDate || ""}_sd_${reportFilter.endDate || ""}`;
+    return "Semua_Periode";
   }
 
   function calculateWorkingDurationMinutes(startIso, endIso) {
@@ -186,15 +230,54 @@ window.BPPP.Utils = (function () {
     return { subject, body };
   }
 
+  function normalizeWaPhone(rawPhone) {
+    let digits = String(rawPhone || "").replace(/[^0-9]/g, "");
+    if (!digits) return "";
+    if (digits.startsWith("0")) digits = "62" + digits.slice(1);
+    else if (!digits.startsWith("62")) digits = "62" + digits;
+    return digits;
+  }
+
+  function buildWhatsAppNotificationUrl(item) {
+    const phone = normalizeWaPhone(item.noHp);
+    if (!phone) return null;
+    const isProposal = String(item.jenisKarya || "")
+      .toLowerCase()
+      .includes("proposal");
+
+    let statusNote = "";
+    if (isProposal) {
+      statusNote = `Status: *LULUS (Acuan Penulisan Proposal)*.\nSilakan masuk ke Portal Layanan BPPP USNI untuk mengisi survei kepuasan dan mengunduh PDF hasil Turnitin.`;
+    } else if (item.hasilLulus) {
+      statusNote = `Status: *LOLOS UJI TURNITIN* (SK Rektor No. 044/SK/R-USNI/VIII/2026).\nSilakan masuk ke Portal Layanan BPPP USNI untuk mengisi survei kepuasan, mengunduh PDF hasil Turnitin, serta mencetak Surat Pernyataan Bebas Plagiarisme (setelah disahkan ACC Kepala Biro BPPP).`;
+    } else {
+      statusNote = `Status: *BELUM LOLOS UJI TURNITIN*.\nMohon diperbaiki dan dikonsultasikan kembali dengan dosen pembimbing, lalu unggah ulang naskah revisi melalui Portal Layanan BPPP USNI.`;
+    }
+
+    const portalLink =
+      window.location.protocol === "http:" || window.location.protocol === "https:"
+        ? `\nPortal: ${window.location.origin}`
+        : "";
+
+    const text = `Halo ${item.namaMahasiswa} (NIM: ${item.nim}),\n\nHasil pengecekan Turnitin Anda oleh BPPP USNI telah selesai:\n• Kode Tiket: ${item.id}\n• Kategori: ${item.jenisKarya} (${item.jenjang})\n• Similarity: ${item.similarity}% | Indikasi AI: ${item.aiScore}%\n• Pemeriksa: ${item.pustakawanPemeriksa || "-"}\n\n${statusNote}${portalLink}\n\nTerima kasih,\nPerpustakaan Universitas Satya Negara Indonesia (BPPP USNI)`;
+
+    return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
+  }
+
   return {
     escapeHtml,
     todayStr,
+    currentMonthStr,
     formatTimeHM,
+    formatReportPeriodLabel,
+    formatReportFileSuffix,
     calculateWorkingDurationMinutes,
     formatDurationLabel,
     evaluateSlaStatus,
     evaluateEligibility,
     computeCategoryMetrics,
     buildEmailDraft,
+    normalizeWaPhone,
+    buildWhatsAppNotificationUrl,
   };
 })();

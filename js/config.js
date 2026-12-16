@@ -1,17 +1,6 @@
 /**
  * Konfigurasi Aplikasi & Supabase — Layanan Pengecekan Plagiarisme (Turnitin) BPPP USNI
  * Regulasi: SK Rektor USNI Nomor 044/SK/R-USNI/VIII/2026
- *
- * Cara mengisi koneksi Supabase (pilih salah satu):
- * 1. (Disarankan untuk Vercel) Set Environment Variables di Vercel:
- *    - SUPABASE_URL (atau NEXT_PUBLIC_SUPABASE_URL)
- *    - SUPABASE_ANON_KEY (atau NEXT_PUBLIC_SUPABASE_ANON_KEY)
- *    Endpoint /api/config akan membacanya otomatis.
- * 2. Atau isi langsung `url` dan `anonKey` di bawah ini sebelum push ke GitHub.
- * 3. Atau masukkan melalui tombol "Koneksi Database" di pojok kanan atas aplikasi.
- *
- * Catatan: Jika Supabase belum dikonfigurasi, aplikasi otomatis berjalan dalam
- * Mode Lokal (localStorage) sehingga langsung dapat diuji secara offline.
  */
 window.SUPABASE_CONFIG = {
   url: "",
@@ -19,6 +8,13 @@ window.SUPABASE_CONFIG = {
 };
 
 window.BPPP = window.BPPP || {};
+
+window.BPPP.LOGOS = {
+  HEADER: "logo-usni-perpustakaan.png",
+  USNI: "logo-usni.png",
+};
+
+window.BPPP.MAX_FILE_SIZE_MB = 20;
 
 window.BPPP.KEYS = {
   SUBMISSIONS: "bppp_usni_plagiarism_submissions_v3",
@@ -38,32 +34,27 @@ window.BPPP.PUSTAKAWAN_PEMERIKSA = [
   "Rizal Taufiqurrahman, S.IP",
 ];
 
+// Daftar resmi Fakultas & Program Studi Universitas Satya Negara Indonesia (USNI)
 window.BPPP.FAKULTAS_PRODI = {
   "Fakultas Teknik": [
-    "Teknik Industri",
     "Teknik Informatika",
     "Sistem Informasi",
-    "Teknik Elektro",
-    "Teknik Mesin",
+    "Teknik Lingkungan",
   ],
   "Fakultas Perikanan dan Ilmu Kelautan": [
     "Pemanfaatan Sumberdaya Perikanan",
-    "Budidaya Perairan",
-    "Ilmu Kelautan",
   ],
   "Fakultas Ekonomi dan Bisnis": [
     "Manajemen",
     "Akuntansi",
-    "Ekonomi Pembangunan",
   ],
   "Fakultas Ilmu Sosial dan Ilmu Politik": [
     "Ilmu Komunikasi",
     "Ilmu Hubungan Internasional",
-    "Ilmu Administrasi Negara",
+    "Hukum",
   ],
   "Program Pascasarjana": [
     "Magister Manajemen",
-    "Magister Ilmu Komunikasi",
   ],
 };
 
@@ -76,7 +67,7 @@ window.BPPP.INITIAL_STUDENT_ACCOUNTS = [
     jenjang: "S1",
     kampus: "Kampus A",
     fakultas: "Fakultas Teknik",
-    prodi: "Teknik Industri",
+    prodi: "Teknik Informatika",
     password: "123",
   },
   {
@@ -108,7 +99,7 @@ window.BPPP.getInitialSubmissions = function (todayDateStr) {
       jenjang: "S1",
       kampus: "Kampus A",
       fakultas: "Fakultas Teknik",
-      prodi: "Teknik Industri",
+      prodi: "Teknik Informatika",
       jenisKarya: "Proposal Skripsi",
       judul:
         "Evaluasi Pengelolaan Sampah Perkotaan dan Kapasitas RDF Plant Rorotan terhadap Tonase TPST Bantargebang",
@@ -130,6 +121,8 @@ window.BPPP.getInitialSubmissions = function (todayDateStr) {
       catatanAdmin:
         "Pengecekan proposal selesai (36%). Sesuai ketentuan BPPP USNI, proposal langsung dinyatakan lulus sebagai acuan penulisan.",
       emailSentAt: new Date(now - 1000 * 60 * 55).toISOString(),
+      revisionNo: 1,
+      parentTicketId: null,
       survey: {
         rating: 5,
         comment: "Pelayanan cepat, jelas, dan sangat membantu.",
@@ -171,6 +164,8 @@ window.BPPP.getInitialSubmissions = function (todayDateStr) {
       catatanAdmin:
         "Similarity 34% melebihi batas maksimal Program Sarjana S1 (30%). Harap diperbaiki dan dikirimkan ulang.",
       emailSentAt: new Date(now - 1000 * 60 * 100).toISOString(),
+      revisionNo: 1,
+      parentTicketId: null,
       survey: null,
     },
     {
@@ -208,6 +203,8 @@ window.BPPP.getInitialSubmissions = function (todayDateStr) {
       catatanAdmin:
         "Lolos uji Turnitin sesuai SK Rektor No. 044/SK/R-USNI/VIII/2026 (maksimal 30%).",
       emailSentAt: new Date(now - 1000 * 60 * 50).toISOString(),
+      revisionNo: 1,
+      parentTicketId: null,
       survey: {
         rating: 5,
         comment: "Proses pemeriksaan sangat cepat dan transparan.",
@@ -249,6 +246,8 @@ window.BPPP.getInitialSubmissions = function (todayDateStr) {
       catatanAdmin:
         "Lolos uji Turnitin Program Magister S2 sesuai SK Rektor No. 044/SK/R-USNI/VIII/2026 (maksimal 20%).",
       emailSentAt: new Date(now - 1000 * 60 * 12).toISOString(),
+      revisionNo: 1,
+      parentTicketId: null,
       survey: null,
     },
     {
@@ -264,7 +263,7 @@ window.BPPP.getInitialSubmissions = function (todayDateStr) {
       jenjang: "S1",
       kampus: "Kampus B",
       fakultas: "Fakultas Ilmu Sosial dan Ilmu Politik",
-      prodi: "Ilmu Administrasi Negara",
+      prodi: "Hukum",
       jenisKarya: "Proposal Skripsi",
       judul:
         "Kebijakan Hukum Pidana dan Tata Kelola Pelayanan Publik di Tingkat Daerah",
@@ -285,6 +284,8 @@ window.BPPP.getInitialSubmissions = function (todayDateStr) {
       aiScore: null,
       catatanAdmin: "",
       emailSentAt: null,
+      revisionNo: 1,
+      parentTicketId: null,
       survey: null,
     },
   ];

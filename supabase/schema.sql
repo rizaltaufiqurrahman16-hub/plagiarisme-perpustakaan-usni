@@ -2,7 +2,7 @@
 -- LAYANAN PENGECEKAN PLAGIARISME (TURNITIN) — BPPP USNI
 -- Regulasi: SK Rektor USNI Nomor 044/SK/R-USNI/VIII/2026
 -- Skema Database Supabase PostgreSQL + RLS + Storage + Seed Data Awal
--- Jalankan seluruh script ini di Supabase Dashboard -> SQL Editor -> New Query
+-- Aman dijalankan ulang (idempotent) di Supabase Dashboard -> SQL Editor
 -- ============================================================================
 
 create extension if not exists "pgcrypto";
@@ -52,7 +52,6 @@ create trigger trg_staff_users_normalize
   before insert or update on public.staff_users
   for each row execute function public.normalize_staff_user();
 
--- Seed akun staf & kepala biro bawaan
 insert into public.staff_users (username, password, full_name, role, is_active)
 values
   ('admin', 'admin', 'Staf Pustakawan BPPP USNI', 'pustakawan', true),
@@ -70,7 +69,7 @@ create table if not exists public.student_accounts (
   jenjang text not null default 'S1' check (jenjang in ('S1', 'S2')),
   kampus text not null default 'Kampus A',
   fakultas text not null default 'Fakultas Teknik',
-  prodi text not null default 'Teknik Industri',
+  prodi text not null default 'Teknik Informatika',
   password text not null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -81,10 +80,9 @@ create trigger trg_student_accounts_updated_at
   before update on public.student_accounts
   for each row execute function public.set_updated_at();
 
--- Seed akun mahasiswa demo (S1 & S2)
 insert into public.student_accounts (nim, nama, email, no_hp, jenjang, kampus, fakultas, prodi, password)
 values
-  ('220200011', 'Hanif Syaputra', 'hanifsyaputra04@gmail.com', '081298765432', 'S1', 'Kampus A', 'Fakultas Teknik', 'Teknik Industri', '123'),
+  ('220200011', 'Hanif Syaputra', 'hanifsyaputra04@gmail.com', '081298765432', 'S1', 'Kampus A', 'Fakultas Teknik', 'Teknik Informatika', '123'),
   ('241100033', 'Sulastri', 'lastribima@gmail.com', '082181339974', 'S2', 'Kampus A', 'Program Pascasarjana', 'Magister Manajemen', '123')
 on conflict (nim) do nothing;
 
@@ -124,12 +122,25 @@ create table if not exists public.plagiarism_submissions (
   ai_score integer check (ai_score is null or (ai_score >= 0 and ai_score <= 100)),
   catatan_admin text not null default '',
   email_sent_at timestamptz,
+  revision_no integer not null default 1,
+  parent_ticket_id text,
   survey_rating integer check (survey_rating is null or (survey_rating >= 1 and survey_rating <= 5)),
   survey_comment text,
   survey_submitted_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- Migrasi aman untuk database lama yang sudah pernah menjalankan schema.sql v1
+alter table public.plagiarism_submissions
+  add column if not exists revision_no integer not null default 1;
+alter table public.plagiarism_submissions
+  add column if not exists parent_ticket_id text;
+
+-- Perbarui prodi data demo lama jika masih memakai nama prodi non-USNI
+update public.student_accounts set prodi = 'Teknik Informatika' where prodi = 'Teknik Industri';
+update public.plagiarism_submissions set prodi = 'Teknik Informatika' where prodi = 'Teknik Industri';
+update public.plagiarism_submissions set prodi = 'Hukum' where prodi = 'Ilmu Administrasi Negara';
 
 create index if not exists idx_submissions_tanggal on public.plagiarism_submissions (tanggal desc);
 create index if not exists idx_submissions_nim on public.plagiarism_submissions (nim);
@@ -140,7 +151,6 @@ create trigger trg_submissions_updated_at
   before update on public.plagiarism_submissions
   for each row execute function public.set_updated_at();
 
--- Seed data contoh awal (5 tiket: Proposal, Skripsi S1, Tesis S2)
 insert into public.plagiarism_submissions (
   id, tanggal, submitted_at, started_at, completed_at,
   nama_mahasiswa, nim, email, no_hp, jenjang, kampus, fakultas, prodi,
@@ -148,6 +158,7 @@ insert into public.plagiarism_submissions (
   word_file_name, acc_file_name, turnitin_pdf_name,
   pustakawan_pemeriksa, kabiro_acc, kabiro_acc_at,
   status, hasil_lulus, similarity, ai_score, catatan_admin, email_sent_at,
+  revision_no, parent_ticket_id,
   survey_rating, survey_comment, survey_submitted_at
 )
 values
@@ -155,7 +166,7 @@ values
     'USNI-2026-1041', current_date,
     now() - interval '145 minutes', now() - interval '130 minutes', now() - interval '60 minutes',
     'Hanif Syaputra', '220200011', 'hanifsyaputra04@gmail.com', '081298765432',
-    'S1', 'Kampus A', 'Fakultas Teknik', 'Teknik Industri',
+    'S1', 'Kampus A', 'Fakultas Teknik', 'Teknik Informatika',
     'Proposal Skripsi',
     'Evaluasi Pengelolaan Sampah Perkotaan dan Kapasitas RDF Plant Rorotan terhadap Tonase TPST Bantargebang',
     'Dr. Ir. Dwi Ermaningish, M.Si.', 'Dr. Urip Rahmani, M.Si.',
@@ -164,6 +175,7 @@ values
     'Selesai', true, 36, 14,
     'Pengecekan proposal selesai (36%). Sesuai ketentuan BPPP USNI, proposal langsung dinyatakan lulus sebagai acuan penulisan.',
     now() - interval '55 minutes',
+    1, null,
     5, 'Pelayanan cepat, jelas, dan sangat membantu.', now() - interval '40 minutes'
   ),
   (
@@ -179,6 +191,7 @@ values
     'Selesai', false, 34, 18,
     'Similarity 34% melebihi batas maksimal Program Sarjana S1 (30%). Harap diperbaiki dan dikirimkan ulang.',
     now() - interval '100 minutes',
+    1, null,
     null, null, null
   ),
   (
@@ -194,6 +207,7 @@ values
     'Selesai', true, 21, 12,
     'Lolos uji Turnitin sesuai SK Rektor No. 044/SK/R-USNI/VIII/2026 (maksimal 30%).',
     now() - interval '50 minutes',
+    1, null,
     5, 'Proses pemeriksaan sangat cepat dan transparan.', now() - interval '30 minutes'
   ),
   (
@@ -209,25 +223,27 @@ values
     'Selesai', true, 16, 9,
     'Lolos uji Turnitin Program Magister S2 sesuai SK Rektor No. 044/SK/R-USNI/VIII/2026 (maksimal 20%).',
     now() - interval '12 minutes',
+    1, null,
     null, null, null
   ),
   (
     'USNI-2026-1045', current_date,
     now() - interval '25 minutes', null, null,
     'Shakila Mutia Kamal', '221200012', 'shilmutia@gmail.com', '085694557493',
-    'S1', 'Kampus B', 'Fakultas Ilmu Sosial dan Ilmu Politik', 'Ilmu Administrasi Negara',
+    'S1', 'Kampus B', 'Fakultas Ilmu Sosial dan Ilmu Politik', 'Hukum',
     'Proposal Skripsi',
     'Kebijakan Hukum Pidana dan Tata Kelola Pelayanan Publik di Tingkat Daerah',
     'Burhanudin Yusuf, S.H., M.H.', '',
     'Proposal_Shakila_221200012.docx', 'ACC_Shakila.pdf', '',
     'Eki, S.SI', false, null,
     'Terkirim', null, null, null, '', null,
+    1, null,
     null, null, null
   )
 on conflict (id) do nothing;
 
 -- ----------------------------------------------------------------------------
--- 5. ROW LEVEL SECURITY (RLS) — Mode Login Internal Tanpa Supabase Auth
+-- 5. ROW LEVEL SECURITY (RLS)
 -- ----------------------------------------------------------------------------
 alter table public.staff_users enable row level security;
 alter table public.student_accounts enable row level security;
@@ -303,5 +319,4 @@ create policy "plagiarism_files_anon_delete"
   to anon, authenticated
   using (bucket_id = 'plagiarism-files');
 
--- Refresh schema cache PostgREST agar tabel baru langsung terbaca API
 notify pgrst, 'reload schema';

@@ -1,7 +1,7 @@
 /**
  * Layer Penyimpanan Data Terpadu (Supabase Online + Fallback Mode Lokal)
- * - Jika Supabase terhubung: baca/tulis PostgreSQL & upload file ke Supabase Storage.
- * - Jika belum dihubungkan: berjalan instan memakai localStorage (mode offline/demo).
+ * - Verifikasi login mahasiswa & staf langsung via query terfilter (tidak menarik seluruh akun ke browser).
+ * - Mendukung ganti password, hapus tiket, upload file ke Storage bucket, & penanda revisi.
  */
 window.BPPP = window.BPPP || {};
 
@@ -11,6 +11,10 @@ window.BPPP.Storage = (function () {
 
   function isOnline() {
     return Boolean(supabaseClient);
+  }
+
+  function isManagedEnv() {
+    return Boolean(activeConfig && activeConfig.source === "vercel-env");
   }
 
   function getActiveConfig() {
@@ -26,8 +30,7 @@ window.BPPP.Storage = (function () {
       jenjang: row.jenjang || "S1",
       kampus: row.kampus || "Kampus A",
       fakultas: row.fakultas || "Fakultas Teknik",
-      prodi: row.prodi || "Teknik Industri",
-      password: row.password,
+      prodi: row.prodi || "Teknik Informatika",
     };
   }
 
@@ -89,6 +92,8 @@ window.BPPP.Storage = (function () {
           : Number(row.ai_score),
       catatanAdmin: row.catatan_admin || "",
       emailSentAt: row.email_sent_at || null,
+      revisionNo: Number(row.revision_no || 1),
+      parentTicketId: row.parent_ticket_id || null,
       survey: row.survey_rating
         ? {
             rating: Number(row.survey_rating),
@@ -133,6 +138,8 @@ window.BPPP.Storage = (function () {
       ai_score: item.aiScore,
       catatan_admin: item.catatanAdmin || "",
       email_sent_at: item.emailSentAt || null,
+      revision_no: Number(item.revisionNo || 1),
+      parent_ticket_id: item.parentTicketId || null,
       survey_rating: item.survey ? Number(item.survey.rating) : null,
       survey_comment: item.survey ? item.survey.comment || "" : null,
       survey_submitted_at: item.survey ? item.survey.submittedAt || null : null,
@@ -143,7 +150,13 @@ window.BPPP.Storage = (function () {
     supabaseClient = null;
     activeConfig = null;
     const cfg = await window.BPPP.resolveSupabaseConfig();
-    if (cfg && cfg.url && cfg.anonKey && window.supabase && window.supabase.createClient) {
+    if (
+      cfg &&
+      cfg.url &&
+      cfg.anonKey &&
+      window.supabase &&
+      window.supabase.createClient
+    ) {
       try {
         const client = window.supabase.createClient(cfg.url, cfg.anonKey);
         const { error } = await client
@@ -205,41 +218,127 @@ window.BPPP.Storage = (function () {
     }
   }
 
-  async function fetchAllData() {
+  // Hitung jumlah antrean belum selesai (aman ditampilkan di badge header tanpa muat semua data)
+  async function fetchPendingCount() {
     if (supabaseClient) {
-      const [accRes, subRes] = await Promise.all([
-        supabaseClient
-          .from("student_accounts")
-          .select("*")
-          .order("created_at", { ascending: false }),
-        supabaseClient
-          .from("plagiarism_submissions")
-          .select("*")
-          .order("submitted_at", { ascending: false }),
-      ]);
-      if (!accRes.error && !subRes.error) {
-        return {
-          accounts: (accRes.data || []).map(fromDbAccount),
-          submissions: (subRes.data || []).map(fromDbSubmission),
-        };
-      }
+      const { count, error } = await supabaseClient
+        .from("plagiarism_submissions")
+        .select("id", { count: "exact", head: true })
+        .neq("status", "Selesai");
+      if (!error && typeof count === "number") return count;
     }
-    return {
-      accounts: loadLocalAccounts(),
-      submissions: loadLocalSubmissions(),
-    };
+    return loadLocalSubmissions().filter((s) => s.status !== "Selesai").length;
   }
 
-  async function registerStudentAccount(account, currentAccounts) {
+  // Ambil pengajuan khusus NIM mahasiswa yang sedang login (privasi terjaga)
+  async function fetchStudentSubmissions(nim) {
+    if (!nim) return [];
     if (supabaseClient) {
+      const { data, error } = await supabaseClient
+        .from("plagiarism_submissions")
+        .select("*")
+        .eq("nim", nim)
+        .order("submitted_at", { ascending: false });
+      if (!error) return (data || []).map(fromDbSubmission);
+    }
+    return loadLocalSubmissions().filter((s) => s.nim === nim);
+  }
+
+  // Ambil seluruh pengajuan (khusus saat Staf Pustakawan / Kabiro login)
+  async function fetchAllSubmissions() {
+    if (supabaseClient) {
+      const { data, error } = await supabaseClient
+        .from("plagiarism_submissions")
+        .select("*")
+        .order("submitted_at", { ascending: false });
+      if (!error) return (data || []).map(fromDbSubmission);
+    }
+    return loadLocalSubmissions();
+  }
+
+  // Login mahasiswa langsung verifikasi ke 1 baris NIM (tidak memuat semua akun ke browser)
+  async function verifyStudentLogin(nim, password) {
+    const cleanNim = String(nim || "").trim();
+    const pass = String(password || "");
+    if (!cleanNim || !pass) return null;
+
+    if (supabaseClient) {
+      const { data, error } = await supabaseClient
+        .from("student_accounts")
+        .select("nim, nama, email, no_hp, jenjang, kampus, fakultas, prodi")
+        .eq("nim", cleanNim)
+        .eq("password", pass)
+        .maybeSingle();
+      if (!error && data) return fromDbAccount(data);
+      if (!error && !data) return null;
+    }
+
+    const found = loadLocalAccounts().find(
+      (acc) => acc.nim === cleanNim && acc.password === pass
+    );
+    if (!found) return null;
+    const { password: _hidden, ...safeAcc } = found;
+    return safeAcc;
+  }
+
+  async function registerStudentAccount(account) {
+    if (supabaseClient) {
+      const { data: existing } = await supabaseClient
+        .from("student_accounts")
+        .select("nim")
+        .eq("nim", account.nim)
+        .maybeSingle();
+      if (existing) {
+        throw new Error(
+          "NIM tersebut sudah terdaftar. Silakan masuk melalui tab Login."
+        );
+      }
       const { error } = await supabaseClient
         .from("student_accounts")
         .insert(toDbAccount(account));
       if (error) throw new Error(error.message);
+      const { password: _hidden, ...safeAcc } = account;
+      return safeAcc;
     }
-    const next = [account, ...currentAccounts];
-    saveLocalAccounts(next);
-    return next;
+
+    const list = loadLocalAccounts();
+    if (list.some((acc) => acc.nim === account.nim)) {
+      throw new Error(
+        "NIM tersebut sudah terdaftar. Silakan masuk melalui tab Login."
+      );
+    }
+    saveLocalAccounts([account, ...list]);
+    const { password: _hidden, ...safeAcc } = account;
+    return safeAcc;
+  }
+
+  async function changeStudentPassword(nim, oldPassword, newPassword) {
+    if (supabaseClient) {
+      const { data, error: checkErr } = await supabaseClient
+        .from("student_accounts")
+        .select("nim")
+        .eq("nim", nim)
+        .eq("password", oldPassword)
+        .maybeSingle();
+      if (checkErr || !data) {
+        throw new Error("Password lama tidak sesuai.");
+      }
+      const { error } = await supabaseClient
+        .from("student_accounts")
+        .update({ password: newPassword })
+        .eq("nim", nim);
+      if (error) throw new Error(error.message);
+      return true;
+    }
+
+    const list = loadLocalAccounts();
+    const idx = list.findIndex(
+      (a) => a.nim === nim && a.password === oldPassword
+    );
+    if (idx < 0) throw new Error("Password lama tidak sesuai.");
+    list[idx] = { ...list[idx], password: newPassword };
+    saveLocalAccounts(list);
+    return true;
   }
 
   async function verifyStaffLogin(username, password) {
@@ -255,7 +354,11 @@ window.BPPP.Storage = (function () {
         .eq("is_active", true)
         .maybeSingle();
       if (!error && data) {
-        return { role: data.role, fullName: data.full_name };
+        return {
+          username: data.username,
+          role: data.role,
+          fullName: data.full_name,
+        };
       }
       if (!error && !data) {
         return null;
@@ -263,12 +366,44 @@ window.BPPP.Storage = (function () {
     }
 
     if (u === "admin" && p === "admin") {
-      return { role: "pustakawan", fullName: "Staf Pustakawan BPPP USNI" };
+      return {
+        username: "admin",
+        role: "pustakawan",
+        fullName: "Staf Pustakawan BPPP USNI",
+      };
     }
     if (u === "kabiro" && p === "kabiro") {
-      return { role: "kabiro", fullName: "Febri Nurul Huda, S.IP, MM." };
+      return {
+        username: "kabiro",
+        role: "kabiro",
+        fullName: "Febri Nurul Huda, S.IP, MM.",
+      };
     }
     return null;
+  }
+
+  async function changeStaffPassword(username, oldPassword, newPassword) {
+    const u = String(username || "").trim().toLowerCase();
+    if (!supabaseClient) {
+      throw new Error(
+        "Penggantian password staf memerlukan koneksi Supabase Online."
+      );
+    }
+    const { data, error: checkErr } = await supabaseClient
+      .from("staff_users")
+      .select("id")
+      .eq("username", u)
+      .eq("password", oldPassword)
+      .maybeSingle();
+    if (checkErr || !data) {
+      throw new Error("Password lama tidak sesuai.");
+    }
+    const { error } = await supabaseClient
+      .from("staff_users")
+      .update({ password: newPassword })
+      .eq("username", u);
+    if (error) throw new Error(error.message);
+    return true;
   }
 
   async function uploadFile(folder, ticketId, file) {
@@ -292,31 +427,66 @@ window.BPPP.Storage = (function () {
 
   async function insertSubmission(submission, currentSubmissions) {
     if (supabaseClient) {
-      const { error } = await supabaseClient
+      const payload = toDbSubmission(submission);
+      let { error } = await supabaseClient
         .from("plagiarism_submissions")
-        .insert(toDbSubmission(submission));
+        .insert(payload);
+      // Fallback jika kolom revision_no / parent_ticket_id belum dimigrasi di DB lama
+      if (error && /revision_no|parent_ticket_id/i.test(error.message)) {
+        delete payload.revision_no;
+        delete payload.parent_ticket_id;
+        ({ error } = await supabaseClient
+          .from("plagiarism_submissions")
+          .insert(payload));
+      }
       if (error) throw new Error(error.message);
+    } else {
+      const localAll = loadLocalSubmissions();
+      saveLocalSubmissions([submission, ...localAll]);
     }
-    const next = [submission, ...currentSubmissions];
-    saveLocalSubmissions(next);
-    return next;
+    return [submission, ...currentSubmissions];
   }
 
   async function updateSubmission(updatedItem, currentSubmissions) {
     if (supabaseClient) {
       const payload = toDbSubmission(updatedItem);
       delete payload.id;
-      const { error } = await supabaseClient
+      let { error } = await supabaseClient
         .from("plagiarism_submissions")
         .update(payload)
         .eq("id", updatedItem.id);
+      if (error && /revision_no|parent_ticket_id/i.test(error.message)) {
+        delete payload.revision_no;
+        delete payload.parent_ticket_id;
+        ({ error } = await supabaseClient
+          .from("plagiarism_submissions")
+          .update(payload)
+          .eq("id", updatedItem.id));
+      }
       if (error) throw new Error(error.message);
+    } else {
+      const localAll = loadLocalSubmissions().map((s) =>
+        s.id === updatedItem.id ? updatedItem : s
+      );
+      saveLocalSubmissions(localAll);
     }
-    const next = currentSubmissions.map((s) =>
+    return currentSubmissions.map((s) =>
       s.id === updatedItem.id ? updatedItem : s
     );
-    saveLocalSubmissions(next);
-    return next;
+  }
+
+  async function deleteSubmission(id, currentSubmissions) {
+    if (supabaseClient) {
+      const { error } = await supabaseClient
+        .from("plagiarism_submissions")
+        .delete()
+        .eq("id", id);
+      if (error) throw new Error(error.message);
+    } else {
+      const localAll = loadLocalSubmissions().filter((s) => s.id !== id);
+      saveLocalSubmissions(localAll);
+    }
+    return currentSubmissions.filter((s) => s.id !== id);
   }
 
   function saveStudentSession(student) {
@@ -324,9 +494,10 @@ window.BPPP.Storage = (function () {
       if (!student) {
         localStorage.removeItem(window.BPPP.KEYS.STUDENT_SESSION);
       } else {
+        const { password: _hidden, ...safe } = student;
         localStorage.setItem(
           window.BPPP.KEYS.STUDENT_SESSION,
-          JSON.stringify(student)
+          JSON.stringify(safe)
         );
       }
     } catch (e) {
@@ -343,12 +514,15 @@ window.BPPP.Storage = (function () {
     }
   }
 
-  function saveStaffSession(role) {
+  function saveStaffSession(sessionObj) {
     try {
-      if (!role) {
+      if (!sessionObj) {
         localStorage.removeItem(window.BPPP.KEYS.STAFF_SESSION);
       } else {
-        localStorage.setItem(window.BPPP.KEYS.STAFF_SESSION, role);
+        localStorage.setItem(
+          window.BPPP.KEYS.STAFF_SESSION,
+          JSON.stringify(sessionObj)
+        );
       }
     } catch (e) {
       console.error(e);
@@ -357,8 +531,19 @@ window.BPPP.Storage = (function () {
 
   function getStaffSession() {
     try {
-      const saved = localStorage.getItem(window.BPPP.KEYS.STAFF_SESSION);
-      return saved === "pustakawan" || saved === "kabiro" ? saved : null;
+      const raw = localStorage.getItem(window.BPPP.KEYS.STAFF_SESSION);
+      if (!raw) return null;
+      if (raw === "pustakawan") {
+        return { username: "admin", role: "pustakawan", fullName: "Staf Pustakawan BPPP USNI" };
+      }
+      if (raw === "kabiro") {
+        return { username: "kabiro", role: "kabiro", fullName: "Febri Nurul Huda, S.IP, MM." };
+      }
+      const parsed = JSON.parse(raw);
+      if (parsed && (parsed.role === "pustakawan" || parsed.role === "kabiro")) {
+        return parsed;
+      }
+      return null;
     } catch {
       return null;
     }
@@ -367,13 +552,20 @@ window.BPPP.Storage = (function () {
   return {
     init,
     isOnline,
+    isManagedEnv,
     getActiveConfig,
-    fetchAllData,
+    fetchPendingCount,
+    fetchStudentSubmissions,
+    fetchAllSubmissions,
+    verifyStudentLogin,
     registerStudentAccount,
+    changeStudentPassword,
     verifyStaffLogin,
+    changeStaffPassword,
     uploadFile,
     insertSubmission,
     updateSubmission,
+    deleteSubmission,
     saveStudentSession,
     getStudentSession,
     saveStaffSession,

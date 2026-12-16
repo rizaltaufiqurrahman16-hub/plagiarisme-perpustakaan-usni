@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Layanan Pengecekan Plagiarisme (Turnitin) — BPPP USNI</title>
+  <link rel="icon" type="image/png" href="logo-usni.png" />
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
@@ -17,7 +18,7 @@
       </div>
       <div class="top-right-meta">
         <span class="top-org-label">Universitas Satya Negara Indonesia • BPPP USNI</span>
-        <button type="button" id="btnOpenDbModal" class="db-status-pill db-local" title="Atur koneksi Supabase">
+        <button type="button" id="btnOpenDbModal" class="db-status-pill db-local" title="Status koneksi database">
           <span class="status-dot"></span>
           <span id="dbStatusText">Mode Lokal (Demo)</span>
         </button>
@@ -25,12 +26,14 @@
     </div>
   </div>
 
-  <!-- HEADER UTAMA -->
+  <!-- HEADER UTAMA DENGAN LOGO RESMI USNI & PERPUSTAKAAN -->
   <header class="site-header">
     <div class="container">
       <div class="header-pill">
         <div class="brand-wrap">
-          <div class="brand-logo" aria-hidden="true">USNI</div>
+          <div class="brand-logo-strip">
+            <img src="logo-usni-perpustakaan.png" alt="Logo USNI &amp; Perpustakaan USNI" class="brand-logo-img" />
+          </div>
           <div>
             <div class="brand-title-row">
               <h1>Biro Pusat Pengetahuan &amp; Perpustakaan (BPPP)</h1>
@@ -63,7 +66,6 @@
          VIEW 1A: LOGIN / REGISTRASI AKUN MAHASISWA
          ===================================================================== -->
     <section id="viewStudentAuth" class="student-auth-grid">
-      <!-- Panel Kiri: Informasi Layanan + Ilustrasi Sosok Mahasiswa USNI -->
       <div class="hero-info-card">
         <svg class="hero-wave" viewBox="0 0 200 200" fill="currentColor" aria-hidden="true">
           <path d="M40,160 C20,110 70,70 110,95 C85,105 70,130 90,155 C110,130 140,115 170,135 C140,165 80,185 40,160 Z" />
@@ -81,7 +83,7 @@
               <span class="text-gold">CEK ORISINALITAS KARYA ILMIAH</span>
             </h2>
             <p>
-              Masuk menggunakan akun mahasiswa untuk mengajukan uji Turnitin Proposal, Skripsi (S1), atau Tesis (S2), memantau progres pemeriksaan pribadi, dan mengunduh Surat Pernyataan Bebas Plagiarisme.
+              Masuk menggunakan akun mahasiswa untuk mengajukan uji Turnitin Proposal, Skripsi (S1), atau Tesis (S2), memantau progres pemeriksaan pribadi, dan mencetak Surat Pernyataan Bebas Plagiarisme resmi BPPP USNI.
             </p>
           </div>
 
@@ -158,7 +160,7 @@
 
           <div class="field">
             <label for="loginNim">NIM Mahasiswa</label>
-            <input type="text" id="loginNim" placeholder="Contoh: 220200011" autocomplete="username" />
+            <input type="text" id="loginNim" placeholder="Masukkan NIM Anda" autocomplete="username" />
           </div>
 
           <div class="field">
@@ -166,12 +168,15 @@
             <input type="password" id="loginPassword" placeholder="Masukkan password akun" autocomplete="current-password" />
           </div>
 
-          <button type="submit" class="btn btn-primary btn-pill btn-full">
+          <button type="submit" id="btnStudentLoginSubmit" class="btn btn-primary btn-pill btn-full">
             Masuk ke Dashboard Mahasiswa →
           </button>
 
-          <div class="demo-box">
-            <strong>Akun Demo Uji Coba:</strong> NIM <code>220200011</code> (S1) atau <code>241100033</code> (S2) • Password: <code>123</code>
+          <div id="studentDemoHint" class="demo-box">
+            <strong>Mode Demo Lokal:</strong> NIM <code>220200011</code> (S1) atau <code>241100033</code> (S2) • Password: <code>123</code>
+          </div>
+          <div class="muted-xs" style="text-align:center;">
+            Belum punya akun? Klik tab <strong>Daftar Akun Baru</strong> di atas. Lupa password? Hubungi WA Perpustakaan (0819-3413-5086).
           </div>
         </form>
 
@@ -234,10 +239,10 @@
 
           <div class="field">
             <label for="regPassword">Buat Password *</label>
-            <input type="password" id="regPassword" placeholder="Minimal 3 karakter" />
+            <input type="password" id="regPassword" placeholder="Minimal 4 karakter" />
           </div>
 
-          <button type="submit" class="btn btn-primary btn-pill btn-full">
+          <button type="submit" id="btnStudentRegisterSubmit" class="btn btn-primary btn-pill btn-full">
             Daftar &amp; Masuk Sekarang →
           </button>
         </form>
@@ -248,7 +253,6 @@
          VIEW 1B: DASHBOARD AKUN MAHASISWA
          ===================================================================== -->
     <section id="viewStudentDashboard" class="section-stack hidden">
-      <!-- Banner Profil Mahasiswa -->
       <div class="profile-banner">
         <div class="profile-left">
           <div id="studentAvatar" class="profile-avatar">HS</div>
@@ -260,18 +264,22 @@
             <p id="studentProfileMeta" class="profile-meta">-</p>
           </div>
         </div>
-        <button type="button" id="btnStudentLogout" class="btn btn-white btn-pill">
-          Keluar Akun
-        </button>
+        <div class="btn-group">
+          <button type="button" id="btnStudentChangePass" class="btn btn-white-outline btn-pill">
+            🔑 Ganti Password
+          </button>
+          <button type="button" id="btnStudentLogout" class="btn btn-white btn-pill">
+            Keluar Akun
+          </button>
+        </div>
       </div>
 
-      <!-- Peringatan Wajib Survei -->
       <div id="studentSurveyAlert" class="survey-alert hidden">
         <div class="survey-alert-text">
           <span class="star-icon">★</span>
           <div>
             <strong>Perhatian Wajib Survei:</strong> Anda memiliki
-            <strong id="pendingSurveyCountText">0 hasil pengecekan selesai</strong>. Harap isi survei kepuasan layanan terlebih dahulu untuk membuka tombol unduh hasil Turnitin &amp; Surat Bebas Plagiarisme.
+            <strong id="pendingSurveyCountText">0 hasil pengecekan selesai</strong>. Harap isi survei kepuasan layanan terlebih dahulu untuk membuka unduhan hasil Turnitin &amp; Surat Bebas Plagiarisme.
           </div>
         </div>
         <button type="button" id="btnGoSurveyTab" class="btn btn-amber">
@@ -279,7 +287,6 @@
         </button>
       </div>
 
-      <!-- Sub-tab Mahasiswa -->
       <div class="subtab-bar">
         <button type="button" id="btnSubTabAjukan" class="subtab-btn active">
           Ajukan Cek Plagiarisme
@@ -299,7 +306,7 @@
             <span class="step-num">1</span>
             <div>
               <h3>Langkah 1 — Identitas Mahasiswa &amp; Kontak Penerima Hasil</h3>
-              <p>Pastikan email aktif karena hasil PDF Turnitin akan dikirimkan langsung ke alamat ini.</p>
+              <p>Pastikan email &amp; nomor WhatsApp aktif karena hasil Turnitin akan diinformasikan ke kontak ini.</p>
             </div>
           </div>
           <div class="step-card-body grid-2">
@@ -391,7 +398,7 @@
             <span class="step-num">3</span>
             <div>
               <h3>Langkah 3 — Unggah Naskah Format Word (.doc / .docx) &amp; Bukti ACC</h3>
-              <p>Sistem menolak file PDF untuk naskah utama agar pustakawan dapat memproses Turnitin dengan akurat.</p>
+              <p>Sistem menolak file PDF untuk naskah utama. Ukuran maksimal per file adalah 20 MB.</p>
             </div>
           </div>
           <div class="step-card-body grid-2">
@@ -399,7 +406,7 @@
               <input type="file" id="sfWordFile" accept=".doc,.docx" class="hidden" />
               <div class="upload-icon">📄</div>
               <div class="upload-title">File Naskah Word (.doc / .docx) *</div>
-              <div class="upload-hint">Klik untuk memilih file Microsoft Word</div>
+              <div class="upload-hint">Klik untuk memilih file Microsoft Word (Maks. 20 MB)</div>
               <div id="sfWordFileBadge" class="file-chip chip-green hidden"></div>
             </label>
 
@@ -407,7 +414,7 @@
               <input type="file" id="sfAccFile" accept=".pdf,.jpg,.jpeg,.png" class="hidden" />
               <div class="upload-icon">📎</div>
               <div class="upload-title">Bukti ACC Dosen Pembimbing (Opsional)</div>
-              <div class="upload-hint">Unggah gambar / PDF lembar ACC</div>
+              <div class="upload-hint">Unggah gambar / PDF lembar ACC (Maks. 20 MB)</div>
               <div id="sfAccFileBadge" class="file-chip chip-blue hidden"></div>
             </label>
           </div>
@@ -431,7 +438,7 @@
           <div class="staff-login-icon">✓</div>
           <div>
             <h2>Login Dashboard BPPP USNI</h2>
-            <p>Akses Staf Pustakawan &amp; Kepala Biro BPPP USNI</p>
+            <p>Akses Khusus Staf Pustakawan &amp; Kepala Biro BPPP USNI</p>
           </div>
         </div>
 
@@ -440,7 +447,7 @@
 
           <div class="field">
             <label for="staffUsername">Username</label>
-            <input type="text" id="staffUsername" placeholder="Masukkan username (admin atau kabiro)" autocomplete="username" />
+            <input type="text" id="staffUsername" placeholder="Masukkan username petugas" autocomplete="username" />
           </div>
 
           <div class="field">
@@ -452,9 +459,9 @@
             Masuk ke Dashboard →
           </button>
 
-          <div class="demo-box">
-            <div>• <strong>Akun Staf Pustakawan:</strong> username <code>admin</code> • password <code>admin</code></div>
-            <div>• <strong>Akun Kepala Biro BPPP (ACC Hasil):</strong> username <code>kabiro</code> • password <code>kabiro</code></div>
+          <div id="staffDemoHint" class="demo-box">
+            <div>• <strong>Mode Demo Staf:</strong> <code>admin</code> / <code>admin</code></div>
+            <div>• <strong>Mode Demo Kabiro (ACC):</strong> <code>kabiro</code> / <code>kabiro</code></div>
           </div>
         </form>
       </div>
@@ -464,7 +471,6 @@
          VIEW 2B: DASHBOARD PUSTAKAWAN / KEPALA BIRO BPPP USNI
          ===================================================================== -->
     <section id="viewStaffDashboard" class="section-stack hidden">
-      <!-- Hero Banner Berwarna -->
       <div class="staff-hero-banner">
         <div class="staff-hero-left">
           <div class="staff-hero-title-row">
@@ -472,7 +478,7 @@
             <span id="staffRoleBadge" class="staff-role-pill">Staf Layanan Teknis &amp; Verifikasi Turnitin</span>
           </div>
           <p>
-            Kelola antrean Proposal, Skripsi S1, Tesis S2, input hasil pengecekan Turnitin, kirim email resmi, dan unduh rekap laporan SLA.
+            Kelola antrean Proposal, Skripsi S1, Tesis S2, input hasil pengecekan Turnitin, kirim email / WA resmi, cetak Surat Bebas Plagiarisme, dan unduh laporan SLA.
           </p>
         </div>
 
@@ -483,6 +489,10 @@
           </span>
 
           <select id="activePustakawanSelect" class="pill-select" title="Pustakawan Bertugas"></select>
+
+          <button type="button" id="btnStaffChangePass" class="btn btn-white-outline btn-pill" title="Ganti password akun staf">
+            🔑 Ganti Password
+          </button>
 
           <button type="button" id="btnRefreshData" class="btn btn-white-outline btn-pill" title="Muat ulang data">
             ↻ Muat Ulang
@@ -564,12 +574,12 @@
         </button>
       </div>
 
-      <!-- PANEL ANTREAN (PROPOSAL / SKRIPSI / TESIS) -->
+      <!-- PANEL ANTREAN -->
       <div id="adminQueuePanel" class="table-card">
         <div class="table-card-header">
           <div>
             <h3 id="queueHeaderTitle">Daftar Pengajuan Proposal Skripsi / Tesis</h3>
-            <p>Pilih nama pustakawan pemeriksa pada setiap naskah, unduh file Word, input hasil Turnitin, lalu kirim email.</p>
+            <p>Pilih pustakawan pemeriksa, unduh naskah Word, input hasil Turnitin, kirim Email/WA, atau cetak Surat Bebas Plagiarisme.</p>
           </div>
           <div class="queue-filters">
             <select id="filterPemeriksa" class="pill-select"></select>
@@ -596,20 +606,44 @@
         </div>
       </div>
 
-      <!-- PANEL REKAP & UNDUH LAPORAN SLA -->
+      <!-- PANEL REKAP & UNDUH LAPORAN SLA (HARIAN / BULANAN / RENTANG / SEMUA + FAKULTAS) -->
       <div id="adminReportPanel" class="section-stack hidden">
         <div class="card report-toolbar">
           <div class="report-controls">
             <div>
               <div class="micro-label">Mode Laporan</div>
-              <div class="segmented-control">
-                <button type="button" id="btnReportDaily" class="seg-btn active">Laporan Harian</button>
-                <button type="button" id="btnReportAll" class="seg-btn">Semua Periode</button>
+              <div class="segmented-control" id="reportModeControls">
+                <button type="button" class="seg-btn active" data-rmode="daily">Harian</button>
+                <button type="button" class="seg-btn" data-rmode="monthly">Bulanan</button>
+                <button type="button" class="seg-btn" data-rmode="range">Rentang Tanggal</button>
+                <button type="button" class="seg-btn" data-rmode="all">Semua Periode</button>
               </div>
             </div>
+
             <div id="reportDateWrap">
-              <div class="micro-label">Pilih Tanggal Laporan</div>
+              <div class="micro-label">Tanggal</div>
               <input type="date" id="reportDateInput" class="input-compact" />
+            </div>
+
+            <div id="reportMonthWrap" class="hidden">
+              <div class="micro-label">Bulan</div>
+              <input type="month" id="reportMonthInput" class="input-compact" />
+            </div>
+
+            <div id="reportRangeWrap" class="hidden" style="display:flex;gap:8px;align-items:flex-end;">
+              <div>
+                <div class="micro-label">Dari Tanggal</div>
+                <input type="date" id="reportStartInput" class="input-compact" />
+              </div>
+              <div>
+                <div class="micro-label">Sampai Tanggal</div>
+                <input type="date" id="reportEndInput" class="input-compact" />
+              </div>
+            </div>
+
+            <div>
+              <div class="micro-label">Filter Fakultas</div>
+              <select id="reportFakultasFilter" class="input-compact"></select>
             </div>
           </div>
 
@@ -626,9 +660,7 @@
     </section>
   </main>
 
-  <!-- =======================================================================
-       MODAL 1: INPUT HASIL PEMERIKSAAN TURNITIN & UNGGAH PDF
-       ======================================================================= -->
+  <!-- MODAL 1: INPUT HASIL PEMERIKSAAN TURNITIN & UNGGAH PDF -->
   <div id="verifyModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-box">
       <div class="modal-header modal-header-navy">
@@ -664,7 +696,7 @@
         <div id="verifyAutoPreview" class="alert hidden"></div>
 
         <div class="pdf-upload-box">
-          <div class="font-bold text-xs">Unggah File PDF Hasil Turnitin (Untuk Lampiran Email &amp; Mahasiswa)</div>
+          <div class="font-bold text-xs">Unggah File PDF Hasil Turnitin (Maks. 20 MB — Untuk Lampiran Email &amp; Mahasiswa)</div>
           <input type="file" id="verifyPdfInput" accept=".pdf" />
           <div id="verifyPdfStatus" class="pdf-ready-text hidden"></div>
         </div>
@@ -682,9 +714,7 @@
     </div>
   </div>
 
-  <!-- =======================================================================
-       MODAL 2: KIRIM EMAIL RESMI (perpustakaan@usni.ac.id)
-       ======================================================================= -->
+  <!-- MODAL 2: KIRIM EMAIL RESMI (perpustakaan@usni.ac.id) -->
   <div id="emailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-box modal-box-lg">
       <div class="modal-header modal-header-emerald">
@@ -728,9 +758,42 @@
     </div>
   </div>
 
-  <!-- =======================================================================
-       MODAL 3: KONFIGURASI KONEKSI DATABASE SUPABASE
-       ======================================================================= -->
+  <!-- MODAL 3: GANTI PASSWORD (MAHASISWA & STAF/KABIRO) -->
+  <div id="passwordModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-header modal-header-navy">
+        <div>
+          <h3 id="passwordModalTitle">Ganti Password Akun</h3>
+          <p id="passwordModalSub">Perbarui password akun Anda agar tetap aman</p>
+        </div>
+        <button type="button" id="btnClosePasswordModal" class="modal-close" aria-label="Tutup">×</button>
+      </div>
+
+      <form id="passwordForm" class="modal-body form-stack">
+        <div id="passwordFormError" class="alert alert-error hidden"></div>
+
+        <div class="field">
+          <label for="pwOld">Password Lama <span class="req">*</span></label>
+          <input type="password" id="pwOld" required placeholder="Masukkan password saat ini" />
+        </div>
+        <div class="field">
+          <label for="pwNew">Password Baru <span class="req">*</span></label>
+          <input type="password" id="pwNew" required minlength="4" placeholder="Minimal 4 karakter" />
+        </div>
+        <div class="field">
+          <label for="pwConfirm">Konfirmasi Password Baru <span class="req">*</span></label>
+          <input type="password" id="pwConfirm" required minlength="4" placeholder="Ulangi password baru" />
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" id="btnCancelPassword" class="btn btn-outline">Batal</button>
+          <button type="submit" id="btnSavePassword" class="btn btn-primary">Simpan Password Baru</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 4: KONFIGURASI KONEKSI DATABASE SUPABASE (KHUSUS LOKAL/MANUAL) -->
   <div id="dbModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-box">
       <div class="modal-header modal-header-navy">
@@ -743,7 +806,7 @@
 
       <form id="dbConfigForm" class="modal-body form-stack">
         <div id="dbModalStatusBox" class="alert alert-info">
-          Saat ini aplikasi berjalan di <strong>Mode Lokal (localStorage)</strong>. Masukkan Project URL &amp; Anon Key Supabase untuk mengaktifkan mode online.
+          Saat ini aplikasi berjalan di <strong>Mode Lokal (localStorage)</strong>.
         </div>
 
         <div class="field">
@@ -752,8 +815,8 @@
         </div>
 
         <div class="field">
-          <label for="cfgSupabaseKey">Supabase Anon Public Key</label>
-          <input type="text" id="cfgSupabaseKey" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..." />
+          <label for="cfgSupabaseKey">Supabase Anon / Publishable Key</label>
+          <input type="text" id="cfgSupabaseKey" placeholder="sb_publishable_... atau eyJhbGci..." />
         </div>
 
         <div class="modal-actions-spread">
@@ -764,19 +827,19 @@
     </div>
   </div>
 
-  <!-- TOMBOL BANTUAN WHATSAPP MENGAMBANG KHAS USNI -->
+  <!-- TOMBOL BANTUAN WHATSAPP MENGAMBANG (POJOK KANAN BAWAH AGAR TIDAK MENUTUPI KONTEN) -->
   <a href="https://wa.me/6281934135086" target="_blank" rel="noopener noreferrer" class="wa-float">
-    <span class="wa-circle">WA</span>
     <span class="wa-bubble">
       <strong>Ada Pertanyaan?</strong>
       <span>Silahkan Hubungi Kami</span>
     </span>
+    <span class="wa-circle">WA</span>
   </a>
 
   <!-- Toast Notifikasi Global -->
   <div id="globalToast" class="global-toast hidden"></div>
 
-  <!-- Supabase JS SDK (CDN — Tanpa npm install / build step) -->
+  <!-- Supabase JS SDK v2 Latest (Mendukung sb_publishable_... & Legacy anon key) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 
   <!-- App Scripts -->

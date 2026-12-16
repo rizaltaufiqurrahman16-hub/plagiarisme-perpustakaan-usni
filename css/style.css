@@ -168,20 +168,25 @@ body {
   gap: 14px;
 }
 
-.brand-logo {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
+.brand-logo-strip {
   background: #fff;
-  color: var(--navy-900);
+  padding: 6px 14px;
+  border-radius: 999px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 900;
-  font-size: 13px;
-  letter-spacing: 0.05em;
   flex-shrink: 0;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+}
+
+.brand-logo-img {
+  height: 30px;
+  width: auto;
+  display: block;
+}
+
+.db-status-pill.db-locked {
+  cursor: default;
 }
 
 .brand-title-row {
@@ -1817,10 +1822,25 @@ body {
   padding-top: 6px;
 }
 
+.btn-wa {
+  background: #16a34a;
+  color: #fff;
+}
+
+.btn-outline-danger {
+  background: #fff;
+  border-color: #fecdd3;
+  color: #be123c;
+}
+
+.btn-outline-danger:hover {
+  background: #fff1f2;
+}
+
 .wa-float {
   position: fixed;
   bottom: 20px;
-  left: 20px;
+  right: 20px;
   z-index: 40;
   display: inline-flex;
   align-items: center;
@@ -1860,7 +1880,7 @@ body {
 
 .global-toast {
   position: fixed;
-  bottom: 22px;
+  bottom: 78px;
   right: 22px;
   z-index: 80;
   background: var(--navy-900);
