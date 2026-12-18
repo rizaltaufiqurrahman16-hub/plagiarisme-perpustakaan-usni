@@ -69,8 +69,25 @@
       .join("");
   }
 
-  function populateFakultasProdi(fakSelect, prodiSelect, selectedFak, selectedProdi) {
-    const fakKeys = Object.keys(window.BPPP.FAKULTAS_PRODI);
+  function getFakultasKeysByJenjang(jenjang) {
+    const allKeys = Object.keys(window.BPPP.FAKULTAS_PRODI);
+    if (jenjang === "S2") {
+      return allKeys.filter((f) => f === "Program Pascasarjana");
+    }
+    if (jenjang === "S1") {
+      return allKeys.filter((f) => f !== "Program Pascasarjana");
+    }
+    return allKeys;
+  }
+
+  function populateFakultasProdi(
+    fakSelect,
+    prodiSelect,
+    selectedFak,
+    selectedProdi,
+    jenjang
+  ) {
+    const fakKeys = getFakultasKeysByJenjang(jenjang);
     const activeFak = fakKeys.includes(selectedFak) ? selectedFak : fakKeys[0];
     populateSelect(
       fakSelect,
@@ -103,6 +120,10 @@
     const box = el("dbModalStatusBox");
     const isOnline = Store.isOnline();
     const isManaged = Store.isManagedEnv();
+    const showStatusPill = Boolean(state.staffSession);
+
+    // Sembunyikan pill status database dari halaman publik & portal mahasiswa
+    pill.classList.toggle("hidden", !showStatusPill);
 
     // Sembunyikan info demo login saat sudah Supabase Online agar aman di produksi
     el("studentDemoHint").classList.toggle("hidden", isOnline);
@@ -112,6 +133,8 @@
       pill.classList.remove("db-local");
       pill.classList.add("db-online");
       pill.classList.toggle("db-locked", isManaged);
+      pill.disabled = isManaged;
+      pill.setAttribute("aria-disabled", isManaged ? "true" : "false");
       pill.title = isManaged
         ? "Terhubung otomatis ke Supabase Online (Vercel ENV)"
         : "Klik untuk kelola koneksi Supabase";
@@ -124,6 +147,8 @@
     } else {
       pill.classList.remove("db-online", "db-locked");
       pill.classList.add("db-local");
+      pill.disabled = false;
+      pill.setAttribute("aria-disabled", "false");
       pill.title = "Atur koneksi Supabase";
       txt.textContent = "Mode Lokal (Demo)";
       box.className = "alert alert-info";
@@ -136,7 +161,6 @@
   // LOAD DATA TERPISAH SESUAI ROLE (PRIVASI)
   // ==========================================================================
   async function refreshActiveData() {
-    state.pendingCountHeader = await Store.fetchPendingCount();
     if (state.loggedInStudent) {
       state.studentSubmissions = await Store.fetchStudentSubmissions(
         state.loggedInStudent.nim
@@ -151,6 +175,7 @@
       ).length;
     } else {
       state.staffSubmissions = [];
+      state.pendingCountHeader = 0;
     }
   }
 
@@ -224,16 +249,21 @@
   // ==========================================================================
   function renderHeader() {
     const badge = el("headerPendingBadge");
+    const showPendingBadge =
+      Boolean(state.staffSession) && state.pendingCountHeader > 0;
     badge.textContent = String(state.pendingCountHeader);
-    badge.classList.toggle("hidden", state.pendingCountHeader === 0);
+    badge.classList.toggle("hidden", !showPendingBadge);
 
-    el("btnRoleMahasiswa").classList.toggle(
-      "active",
-      state.roleView === "mahasiswa"
+    const isMahasiswa = state.roleView === "mahasiswa";
+    el("btnRoleMahasiswa").classList.toggle("active", isMahasiswa);
+    el("btnRoleMahasiswa").setAttribute(
+      "aria-selected",
+      isMahasiswa ? "true" : "false"
     );
-    el("btnRolePustakawan").classList.toggle(
-      "active-staff",
-      state.roleView === "pustakawan"
+    el("btnRolePustakawan").classList.toggle("active-staff", !isMahasiswa);
+    el("btnRolePustakawan").setAttribute(
+      "aria-selected",
+      !isMahasiswa ? "true" : "false"
     );
   }
 
@@ -245,7 +275,13 @@
     if (!el("sfEmail").value) el("sfEmail").value = st.email || "";
     if (!el("sfNoHp").value) el("sfNoHp").value = st.noHp || "";
     state.selectedJenjang = st.jenjang || "S1";
-    populateFakultasProdi(el("sfFakultas"), el("sfProdi"), st.fakultas, st.prodi);
+    populateFakultasProdi(
+      el("sfFakultas"),
+      el("sfProdi"),
+      st.fakultas,
+      st.prodi,
+      state.selectedJenjang
+    );
     if (st.jenjang === "S2" && state.selectedKarya === "Skripsi") {
       selectKaryaCard("Tesis");
     }
@@ -263,7 +299,8 @@
         el("sfFakultas"),
         el("sfProdi"),
         "Program Pascasarjana",
-        "Magister Manajemen"
+        "Magister Manajemen",
+        "S2"
       );
     } else if (jenis === "Skripsi") {
       state.selectedJenjang = "S1";
@@ -274,7 +311,16 @@
         el("sfFakultas"),
         el("sfProdi"),
         nextFak,
-        el("sfProdi").value
+        el("sfProdi").value,
+        "S1"
+      );
+    } else {
+      populateFakultasProdi(
+        el("sfFakultas"),
+        el("sfProdi"),
+        el("sfFakultas").value,
+        el("sfProdi").value,
+        null
       );
     }
   }
@@ -376,21 +422,17 @@
                 </div>`
               : "";
 
-          let suratBtnHtml = "";
-          if (!isProposal && item.hasilLulus) {
-            if (item.kabiroAcc) {
-              suratBtnHtml = `<button type="button" class="btn btn-blue btn-sm" data-action="print-surat" data-id="${U.escapeHtml(
-                item.id
-              )}">🖨️ Cetak / Simpan PDF Surat Bebas Plagiarisme</button>`;
-            } else {
-              suratBtnHtml = `<span class="badge badge-amber">⏳ Menunggu pengesahan ACC Kepala Biro BPPP untuk cetak Surat Bebas Plagiarisme</span>`;
-            }
-          }
+          const pickupNoticeHtml =
+            !isProposal && item.hasilLulus
+              ? `<div class="pickup-notice-box ${item.kabiroAcc ? "is-ready" : ""}">
+                  <strong>📄 Pengambilan Surat Bebas Plagiarisme:</strong> Selamat, naskah Anda lulus pengecekan. Silakan mengambil Surat Bebas Plagiarisme fisik (bertanda tangan) secara langsung di <strong>Perpustakaan USNI</strong>.
+                </div>`
+              : "";
 
           const surveyOrDownloadBlock = !item.survey
             ? `<div class="survey-box">
                 <div class="font-bold text-xs" style="color:#78350f;">
-                  Wajib Isi Survei Kepuasan Layanan BPPP USNI untuk Mengunduh Hasil
+                  Wajib Isi Survei Kepuasan Layanan BPPP USNI untuk Mengunduh PDF Hasil Turnitin
                 </div>
                 <div class="rating-row">
                   ${[1, 2, 3, 4, 5]
@@ -412,7 +454,7 @@
                 <div>
                   <button type="button" class="btn btn-navy btn-sm" data-action="save-survey" data-id="${U.escapeHtml(
                     item.id
-                  )}">Kirim Survei &amp; Buka Unduhan Hasil →</button>
+                  )}">Kirim Survei &amp; Buka Unduhan PDF →</button>
                 </div>
               </div>`
             : `<div class="form-stack">
@@ -427,8 +469,8 @@
                   <button type="button" class="btn btn-dark btn-sm" data-action="dl-pdf" data-id="${U.escapeHtml(
                     item.id
                   )}">⬇ Unduh PDF Hasil Turnitin</button>
-                  ${suratBtnHtml}
                 </div>
+                ${pickupNoticeHtml}
               </div>`;
 
           resultBlock = `<div class="result-panel">
@@ -558,9 +600,9 @@
       proposal:
         "Daftar Pengajuan Proposal Skripsi / Tesis (Otomatis Lulus Berapapun Persentasenya)",
       skripsi:
-        "Daftar Pengajuan Skripsi Program Sarjana S1 (Batas Maksimal 30% - SK Rektor 044/2026)",
+        "Daftar Pengajuan Skripsi Program Sarjana S1 (Batas Maksimal Similarity 30% & Indikasi AI 30% - SK Rektor 044/2026)",
       tesis:
-        "Daftar Pengajuan Tesis Program Magister S2 (Batas Maksimal 20% - SK Rektor 044/2026)",
+        "Daftar Pengajuan Tesis Program Magister S2 (Batas Maksimal Similarity 20% & Indikasi AI 20% - SK Rektor 044/2026)",
     };
     el("queueHeaderTitle").textContent = titles[state.adminTab] || "";
 
@@ -805,7 +847,7 @@
       ) +
       cardHtml(
         "REKAPITULASI — SKRIPSI (S1)",
-        "Maks ≤ 30%",
+        "Turnitin & AI ≤ 30%",
         "rekap-head-emerald",
         "#047857",
         mS,
@@ -814,7 +856,7 @@
       ) +
       cardHtml(
         "REKAPITULASI — TESIS MAGISTER (S2)",
-        "Maks ≤ 20%",
+        "Turnitin & AI ≤ 20%",
         "rekap-head-purple",
         "#7E22CE",
         mT,
@@ -825,6 +867,7 @@
 
   function renderAll() {
     renderHeader();
+    updateDbStatusUI();
 
     const showStudentAuth =
       state.roleView === "mahasiswa" && !state.loggedInStudent;
@@ -841,19 +884,19 @@
     el("viewStaffDashboard").classList.toggle("hidden", !showStaffDash);
 
     if (showStudentAuth) {
-      el("btnAuthTabLogin").classList.toggle("active", state.authTab === "login");
-      el("btnAuthTabRegister").classList.toggle(
-        "active",
-        state.authTab === "register"
+      const isLoginTab = state.authTab === "login";
+      el("btnAuthTabLogin").classList.toggle("active", isLoginTab);
+      el("btnAuthTabLogin").setAttribute(
+        "aria-selected",
+        isLoginTab ? "true" : "false"
       );
-      el("studentLoginForm").classList.toggle(
-        "hidden",
-        state.authTab !== "login"
+      el("btnAuthTabRegister").classList.toggle("active", !isLoginTab);
+      el("btnAuthTabRegister").setAttribute(
+        "aria-selected",
+        !isLoginTab ? "true" : "false"
       );
-      el("studentRegisterForm").classList.toggle(
-        "hidden",
-        state.authTab !== "register"
-      );
+      el("studentLoginForm").classList.toggle("hidden", !isLoginTab);
+      el("studentRegisterForm").classList.toggle("hidden", isLoginTab);
     }
 
     if (showStudentDash) renderStudentDashboard();
@@ -956,10 +999,14 @@
   function bindEvents() {
     el("btnRoleMahasiswa").addEventListener("click", () => {
       state.roleView = "mahasiswa";
+      el("studentAuthError").classList.add("hidden");
+      el("staffAuthError").classList.add("hidden");
       renderAll();
     });
     el("btnRolePustakawan").addEventListener("click", () => {
       state.roleView = "pustakawan";
+      el("studentAuthError").classList.add("hidden");
+      el("staffAuthError").classList.add("hidden");
       renderAll();
     });
 
@@ -975,26 +1022,40 @@
     });
 
     el("regJenjang").addEventListener("change", (e) => {
-      const fak =
-        e.target.value === "S2" ? "Program Pascasarjana" : "Fakultas Teknik";
-      populateFakultasProdi(el("regFakultas"), el("regProdi"), fak, "");
+      populateFakultasProdi(
+        el("regFakultas"),
+        el("regProdi"),
+        "",
+        "",
+        e.target.value
+      );
     });
     el("regFakultas").addEventListener("change", (e) => {
-      populateFakultasProdi(el("regFakultas"), el("regProdi"), e.target.value, "");
+      populateFakultasProdi(
+        el("regFakultas"),
+        el("regProdi"),
+        e.target.value,
+        "",
+        el("regJenjang").value
+      );
     });
 
     // Student Login
     el("studentLoginForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const errEl = el("studentAuthError");
+      const nimVal = el("loginNim").value.trim();
+      const passVal = el("loginPassword").value;
+      if (!nimVal || !passVal) {
+        errEl.textContent = "Mohon masukkan NIM dan password Anda.";
+        errEl.classList.remove("hidden");
+        return;
+      }
       const btn = el("btnStudentLoginSubmit");
       btn.disabled = true;
       btn.textContent = "Memeriksa akun...";
       try {
-        const found = await Store.verifyStudentLogin(
-          el("loginNim").value,
-          el("loginPassword").value
-        );
+        const found = await Store.verifyStudentLogin(nimVal, passVal);
         if (!found) {
           errEl.textContent =
             "NIM atau password tidak sesuai. Silakan periksa kembali atau daftar akun baru.";
@@ -1035,8 +1096,8 @@
         errEl.classList.remove("hidden");
         return;
       }
-      if (newAcc.password.length < 4) {
-        errEl.textContent = "Password minimal 4 karakter.";
+      if (newAcc.password.length < 6) {
+        errEl.textContent = "Password minimal 6 karakter.";
         errEl.classList.remove("hidden");
         return;
       }
@@ -1097,7 +1158,19 @@
       if (btn) selectKaryaCard(btn.dataset.karya);
     });
     el("sfFakultas").addEventListener("change", (e) => {
-      populateFakultasProdi(el("sfFakultas"), el("sfProdi"), e.target.value, "");
+      const jenjangFilter =
+        state.selectedKarya === "Tesis"
+          ? "S2"
+          : state.selectedKarya === "Skripsi"
+          ? "S1"
+          : null;
+      populateFakultasProdi(
+        el("sfFakultas"),
+        el("sfProdi"),
+        e.target.value,
+        "",
+        jenjangFilter
+      );
     });
 
     el("sfWordFile").addEventListener("change", (e) => {
@@ -1243,8 +1316,8 @@
         );
         if (state.staffSession) {
           state.staffSubmissions = [newSubmission, ...state.staffSubmissions];
+          state.pendingCountHeader += 1;
         }
-        state.pendingCountHeader += 1;
 
         el("sfJudul").value = "";
         el("sfWordFile").value = "";
@@ -1260,7 +1333,7 @@
 
         setStudentFormBanner(
           "success",
-          `Pengajuan berhasil terkirim dengan Kode Tiket ${ticketId}. Target penyelesaian SLA maksimal 1 hari kerja.`
+          `Pengajuan berhasil terkirim dengan Kode Tiket ${ticketId}. Silakan pantau progres pemeriksaan melalui tab Progres Saya & Survei.`
         );
         state.studentSubTab = "progres";
         showToast(`Tiket ${ticketId} berhasil dikirim!`);
@@ -1306,15 +1379,13 @@
               s.id === updated.id ? updated : s
             );
           }
-          showToast("Terima kasih! Survei terkirim & unduhan dibuka.");
+          showToast("Terima kasih! Survei terkirim & unduhan PDF dibuka.");
           renderAll();
         } catch (err) {
           showToast(`Gagal menyimpan survei: ${err.message}`);
         }
       } else if (action === "dl-pdf") {
         Exp.downloadTurnitinPdf(item);
-      } else if (action === "print-surat") {
-        Exp.printSuratBebasPlagiasi(item);
       } else if (action === "resubmit") {
         el("sfNama").value = item.namaMahasiswa;
         el("sfNim").value = item.nim;
@@ -1329,7 +1400,8 @@
           el("sfFakultas"),
           el("sfProdi"),
           item.fakultas,
-          item.prodi
+          item.prodi,
+          item.jenjang
         );
         state.pendingWordFile = null;
         el("sfWordFileBadge").classList.add("hidden");
@@ -1362,10 +1434,14 @@
     el("staffLoginForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const errEl = el("staffAuthError");
-      const res = await Store.verifyStaffLogin(
-        el("staffUsername").value,
-        el("staffPassword").value
-      );
+      const userVal = el("staffUsername").value.trim();
+      const passVal = el("staffPassword").value;
+      if (!userVal || !passVal) {
+        errEl.textContent = "Mohon masukkan username dan password petugas.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+      const res = await Store.verifyStaffLogin(userVal, passVal);
       if (!res) {
         errEl.textContent = "Username atau password tidak sesuai.";
         errEl.classList.remove("hidden");
@@ -1385,6 +1461,7 @@
     el("btnStaffLogout").addEventListener("click", () => {
       state.staffSession = null;
       state.staffSubmissions = [];
+      state.pendingCountHeader = 0;
       Store.saveStaffSession(null);
       el("staffUsername").value = "";
       el("staffPassword").value = "";
@@ -1713,8 +1790,8 @@
       const newPw = el("pwNew").value.trim();
       const confirmPw = el("pwConfirm").value.trim();
 
-      if (newPw.length < 4) {
-        errEl.textContent = "Password baru minimal 4 karakter.";
+      if (newPw.length < 6) {
+        errEl.textContent = "Password baru minimal 6 karakter.";
         errEl.classList.remove("hidden");
         return;
       }
@@ -1803,13 +1880,15 @@
       el("regFakultas"),
       el("regProdi"),
       "Fakultas Teknik",
-      "Teknik Informatika"
+      "Teknik Informatika",
+      el("regJenjang").value
     );
     populateFakultasProdi(
       el("sfFakultas"),
       el("sfProdi"),
       "Fakultas Teknik",
-      "Teknik Informatika"
+      "Teknik Informatika",
+      null
     );
 
     populateSelect(

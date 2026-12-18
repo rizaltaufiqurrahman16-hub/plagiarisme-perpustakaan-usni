@@ -149,7 +149,7 @@ window.BPPP.Utils = (function () {
       return {
         passed: true,
         limit,
-        reason: `Lolos uji Turnitin sesuai SK Rektor No. 044/SK/R-USNI/VIII/2026 (batas maksimal ${limit}%).`,
+        reason: `Lolos uji Turnitin sesuai SK Rektor No. 044/SK/R-USNI/VIII/2026 (Similarity ≤ ${limit}% dan Indikasi AI ≤ ${limit}%).`,
       };
     }
 
@@ -219,7 +219,7 @@ window.BPPP.Utils = (function () {
     if (isProposal) {
       mainMessage = `BERIKUT HASIL PENGECEKAN TURNITIN PROPOSAL (Similarity: ${item.similarity}%, Indikasi AI: ${item.aiScore}%) DAN ANDA SUDAH LOLOS UJI TURNITIN SEBAGAI ACUAN PENULISAN (BATAS LOLOS UJI TURNITIN SKRIPSI ADALAH 30% DAN TESIS 20% SESUAI SK REKTOR USNI NOMOR 044/SK/R-USNI/VIII/2026).`;
     } else if (item.hasilLulus) {
-      mainMessage = `BERIKUT HASIL PENGECEKAN TURNITIN (Similarity: ${item.similarity}%, Indikasi AI: ${item.aiScore}%) DAN ANDA SUDAH LOLOS UJI TURNITIN DIKARENAKAN BATAS LOLOS UJI TURNITIN ADALAH 30% SKRIPSI DAN TESIS 20% (SK REKTOR USNI NOMOR 044/SK/R-USNI/VIII/2026). SILAHKAN AMBIL SURAT BEBAS PLAGIASI DI PERPUSTAKAAN YA. DAN KONFIRMASI KE WA PERPUSTAKAAN (0819-3413-5086)`;
+      mainMessage = `BERIKUT HASIL PENGECEKAN TURNITIN (Similarity: ${item.similarity}%, Indikasi AI: ${item.aiScore}%) DAN ANDA SUDAH LOLOS UJI TURNITIN DIKARENAKAN BATAS LOLOS UJI TURNITIN ADALAH 30% SKRIPSI DAN TESIS 20% (SK REKTOR USNI NOMOR 044/SK/R-USNI/VIII/2026). SILAKAN AMBIL SURAT BEBAS PLAGIASI DI PERPUSTAKAAN YA. DAN KONFIRMASI KE WA PERPUSTAKAAN (0819-3413-5086)`;
     } else {
       mainMessage = `BERIKUT HASIL PENGECEKAN TURNITIN (Similarity: ${item.similarity}%, Indikasi AI: ${item.aiScore}%) DAN ANDA BELUM LOLOS UJI TURNITIN DIKARENAKAN BATAS LOLOS UJI TURNITIN ADALAH 30% SKRIPSI DAN TESIS 20% (SK REKTOR USNI NOMOR 044/SK/R-USNI/VIII/2026). DI MOHON DI PERBAIKI DAN DIKONSULTASIKAN KEMBALI KE DOSEN PEMBIMBING AGAR PERSENTASENYA DAPAT MENURUN.`;
     }
@@ -249,7 +249,7 @@ window.BPPP.Utils = (function () {
     if (isProposal) {
       statusNote = `Status: *LULUS (Acuan Penulisan Proposal)*.\nSilakan masuk ke Portal Layanan BPPP USNI untuk mengisi survei kepuasan dan mengunduh PDF hasil Turnitin.`;
     } else if (item.hasilLulus) {
-      statusNote = `Status: *LOLOS UJI TURNITIN* (SK Rektor No. 044/SK/R-USNI/VIII/2026).\nSilakan masuk ke Portal Layanan BPPP USNI untuk mengisi survei kepuasan, mengunduh PDF hasil Turnitin, serta mencetak Surat Pernyataan Bebas Plagiarisme (setelah disahkan ACC Kepala Biro BPPP).`;
+      statusNote = `Status: *LOLOS UJI TURNITIN* (SK Rektor No. 044/SK/R-USNI/VIII/2026).\nSilakan masuk ke Portal Layanan BPPP USNI untuk mengisi survei kepuasan dan mengunduh PDF hasil Turnitin. Surat Pernyataan Bebas Plagiarisme fisik (bertanda tangan) dapat diambil secara langsung di Perpustakaan USNI.`;
     } else {
       statusNote = `Status: *BELUM LOLOS UJI TURNITIN*.\nMohon diperbaiki dan dikonsultasikan kembali dengan dosen pembimbing, lalu unggah ulang naskah revisi melalui Portal Layanan BPPP USNI.`;
     }
